@@ -1,4 +1,4 @@
-package com.ujwal.focusgram.features.wellness
+package com.ujwal.focusgram.pages.effort_friction_gate
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -67,6 +67,7 @@ import com.ujwal.focusgram.core.ui.theme.PureBlack
 import com.ujwal.focusgram.core.ui.theme.PureWhite
 import com.ujwal.focusgram.core.ui.theme.TextMuted
 import com.ujwal.focusgram.core.ui.theme.TextSecondary
+import com.ujwal.focusgram.features.wellness.DisciplineMantraRepository
 
 /**
  * Friction gate requiring the user to type an intentional discipline mantra to unlock an intentional browsing window.
