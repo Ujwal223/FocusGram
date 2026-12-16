@@ -1,4 +1,4 @@
-package com.ujwal.focusgram.feature.session
+package com.ujwal.focusgram.features.session
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border

@@ -130,7 +130,7 @@ import com.ujwal.focusgram.core.ui.components.IOSTeal
 import com.ujwal.focusgram.core.ui.components.IOSTextPrimary
 import com.ujwal.focusgram.core.ui.components.IOSTextSecondary
 import com.ujwal.focusgram.features.history.ReelHistory
-import com.ujwal.focusgram.feature.session.AppSessionPicker
+import com.ujwal.focusgram.features.session.AppSessionPicker
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
