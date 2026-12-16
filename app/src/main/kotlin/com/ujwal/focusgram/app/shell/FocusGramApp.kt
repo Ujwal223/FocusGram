@@ -127,7 +127,7 @@ import com.ujwal.focusgram.pages.follow_insights.FollowInsightsScreen
 import com.ujwal.focusgram.features.followtracker.FollowTrackerBar
 import com.ujwal.focusgram.features.followtracker.FollowTrackerRepository
 import com.ujwal.focusgram.features.followtracker.FollowUserSnapshot
-import com.ujwal.focusgram.pages.reels_history.ReelsHistoryRepository
+import com.ujwal.focusgram.features.history.ReelsHistoryRepository
 import com.ujwal.focusgram.pages.reels_history.ReelsHistoryScreen
 import com.ujwal.focusgram.app.navigation.NativeBottomNavBar
 import com.ujwal.focusgram.app.navigation.ReelsTopBar
