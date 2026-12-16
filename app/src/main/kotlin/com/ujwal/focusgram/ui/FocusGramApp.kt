@@ -1045,6 +1045,9 @@ fun FocusGramApp() {
             sessionManager.setAuthenticated(effectiveAuth)
         }
         extensionManager.onFollowListBatch = { username, listType, targetIgId, hasMore, isFirstPage, users ->
+            if (com.ujwal.focusgram.BuildConfig.DEBUG) {
+                android.util.Log.d("FocusGramFollowTracker", "Scan buffer update: type=${listType.pathSegment}, users=${users.size}, first=$isFirstPage, hasMore=$hasMore")
+            }
             val key = FollowTrackerRepository.targetKeyFor(username, listType)
             val current = activeFollowScan
             if (current == null || current.targetKey != key || isFirstPage) followScanBuffer.clear()

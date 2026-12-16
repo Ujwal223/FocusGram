@@ -461,6 +461,9 @@ class ExtensionManager(private val runtime: GeckoRuntime) {
                             }
                         }
                     }
+                    if (com.ujwal.focusgram.BuildConfig.DEBUG) {
+                        Log.d(TAG, "Follow Insights native bridge received type=${listType.pathSegment}, users=${users.size}, first=${json.optBoolean("isFirstPage", false)}, hasMore=${json.optBoolean("hasMore", false)}")
+                    }
                     mainHandler.post {
                         onFollowListBatch?.invoke(
                             pageUsername, listType, targetIgId,
@@ -468,6 +471,8 @@ class ExtensionManager(private val runtime: GeckoRuntime) {
                             json.optBoolean("isFirstPage", false), users
                         )
                     }
+                } else if (com.ujwal.focusgram.BuildConfig.DEBUG) {
+                    Log.d(TAG, "Follow Insights batch rejected: invalid route metadata")
                 }
             }
             "followAvatarsHydrated" -> {

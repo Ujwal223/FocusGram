@@ -302,16 +302,31 @@
         }
 
 
+        if (config.hideNotesTray) {
+            css += `
+                html[data-fg-direct-inbox="true"] div.x1c4vz4f:has(.xsnw5ke),
+                html[data-fg-direct-inbox="true"] div[role="presentation"][data-interactable]:has(ul:has(li .xsnw5ke)),
+                html[data-fg-direct-inbox="true"] div:has(> div > div > ul:has(li .xsnw5ke)),
+                html[data-fg-direct-inbox="true"] div[data-fg-notes-tray="true"] {
+                    display: none !important;
+                    visibility: hidden !important;
+                    height: 0 !important;
+                    min-height: 0 !important;
+                    max-height: 0 !important;
+                    overflow: hidden !important;
+                    margin: 0 !important;
+                    padding: 0 !important;
+                }
+            `;
+        }
+
         css += `
             :root {
                 --fg-reel-bottom-offset: 16px;
                 --fg-reel-scrubber-offset: 2px;
             }
 
-            [data-fg-reel-scroller],
-            div[style*="position: fixed"][style*="overflow-y: scroll"],
-            div[style*="position: fixed"][style*="overflow-y: auto"],
-            div[style*="position: fixed"][style*="overflow: scroll"] {
+            [data-fg-reel-scroller] {
                 bottom: 0px !important;
                 height: 100% !important;
                 max-height: none !important;
@@ -375,70 +390,43 @@
         styleEl.textContent = css;
     }
 
-    function isDirectInboxPath(path) {
-        const p = (path || '').toLowerCase();
-        return p === '/direct' || p === '/direct/' || p === '/direct/inbox' || p.startsWith('/direct/inbox/');
-    }
-
-    function isSafeNotesTrayContainer(el) {
+    function isSafeNotesTrayCandidate(el) {
         if (!el || el === document.body || el === document.documentElement) return false;
         if (/^(MAIN|NAV|HEADER|ARTICLE|FORM)$/.test(el.tagName) || el.id === 'react-root') return false;
-        if (/^(main|grid|feed|tablist|banner|navigation)$/.test(el.getAttribute('role') || '')) return false;
+        if (/^(main|grid|feed|tablist|banner|navigation|dialog|row|gridcell)$/.test(el.getAttribute('role') || '')) return false;
         if (el.closest('[role="dialog"], [aria-modal="true"], article, form, [role="tablist"]')) return false;
         if (el.querySelector('main, nav, header, [role="navigation"], [role="banner"], [role="dialog"], [aria-modal="true"], article, form, [role="textbox"], textarea, input, [role="tablist"], [role="tab"], a[href*="/direct/t/"], [role="row"], [role="grid"], div[role="button"] abbr, div[role="button"] time, div[role="listitem"] span[title]')) return false;
         const rect = el.getBoundingClientRect();
         return !rect || rect.height <= 260;
     }
 
-    function restoreNotesTrayElement(el) {
-        if (!el) return;
-        el.removeAttribute('data-fg-notes-tray');
-        ['display', 'visibility', 'height', 'min-height', 'max-height', 'overflow', 'margin', 'padding'].forEach(k => el.style.removeProperty(k));
-    }
-
-    function restoreNotesTray() {
-        document.querySelectorAll('[data-fg-notes-tray="true"]').forEach(restoreNotesTrayElement);
-    }
-
-    function isLikelyNotesList(el) {
-        if (!el || !isSafeNotesTrayContainer(el)) return false;
+    function likelyNotesList(el) {
+        if (!isSafeNotesTrayCandidate(el)) return false;
         if (el.querySelector('.xsnw5ke, [data-testid*="note" i], [aria-label*="note" i]')) return true;
         const items = el.querySelectorAll('li, [role="listitem"]');
-        for (let i = 0; i < items.length; i++) {
-            if (/^(?:your\s+note|leave\s+a\s+note|add\s+a\s+note|note\.\.\.)/i.test((items[i].textContent || '').trim())) return true;
+        for (const item of items) {
+            if (/^(?:your\s+note|leave\s+a\s+note|add\s+a\s+note|note\.\.\.)/i.test((item.textContent || '').trim())) return true;
         }
         return !!el.closest('div[role="presentation"][data-interactable]') && !!el.querySelector('img');
     }
 
-    function isBenignNotesSibling(sibling) {
-        if (!sibling) return true;
-        if (sibling.querySelector('a[href], img, input, textarea, [role="row"], [role="tab"], [role="tablist"], [role="textbox"], [role="progressbar"], [aria-busy="true"], div[role="button"] abbr, div[role="button"] time, div[role="listitem"] span[title], article')) return false;
-        if (sibling.children && sibling.children.length > 2) return false;
-        const rect = sibling.getBoundingClientRect ? sibling.getBoundingClientRect() : null;
-        if (rect && rect.height > 44) return false;
-        return (sibling.textContent || '').trim().length <= 20;
-    }
-
-    function resolveNotesTrayContainer(seed) {
+    function resolveNotesTrayCandidate(seed) {
         if (!seed) return null;
         const presentation = seed.closest('div[role="presentation"][data-interactable]');
         let container = presentation || seed.closest('ul, [role="list"]');
-        let maxClimb = presentation ? 2 : 4;
-        if (!container) {
-            let parent = seed.parentElement;
-            while (parent && isSafeNotesTrayContainer(parent)) {
-                const rect = parent.getBoundingClientRect();
-                if (rect.height >= 48 && rect.height <= 250 && parent.querySelector('img')) container = parent;
-                parent = parent.parentElement;
-            }
-            maxClimb = 2;
-        }
-        if (!container || !isSafeNotesTrayContainer(container)) return null;
+        const maxClimb = presentation ? 2 : 3;
+        if (!container) container = seed.closest('li, [role="listitem"]');
+        if (!container || !isSafeNotesTrayCandidate(container)) return null;
         let climbed = 0;
-        while (climbed < maxClimb && container.parentElement && isSafeNotesTrayContainer(container.parentElement)) {
+        while (climbed < maxClimb && container.parentElement && isSafeNotesTrayCandidate(container.parentElement)) {
             const parent = container.parentElement;
-            const children = Array.from(parent.children || []);
-            if (!children.every(child => child === container || isBenignNotesSibling(child))) break;
+            const siblingsAreNotes = Array.from(parent.children || []).every(child => {
+                if (child === container || child.contains(seed)) return true;
+                if (child.querySelector('a[href], img, input, textarea, [role="row"], [role="tab"], [role="tablist"], [role="textbox"], [role="progressbar"], article')) return false;
+                const rect = child.getBoundingClientRect();
+                return (!rect || rect.height <= 44) && (child.textContent || '').trim().length <= 20;
+            });
+            if (!siblingsAreNotes) break;
             container = parent;
             climbed++;
         }
@@ -446,30 +434,45 @@
     }
 
     function syncNotesTrayVisibility(enabled) {
-        const path = (window.location.pathname || '').toLowerCase();
-        const inbox = isDirectInboxPath(path);
-        document.documentElement.toggleAttribute('data-fg-direct', path.startsWith('/direct'));
-        document.documentElement.toggleAttribute('data-fg-direct-inbox', inbox);
-        if (!enabled || !inbox) { restoreNotesTray(); return; }
-        document.querySelectorAll('[data-fg-notes-tray="true"]').forEach(el => {
-            if (!isSafeNotesTrayContainer(el)) restoreNotesTrayElement(el);
+        const path = (window.location.pathname || '').toLowerCase().replace(/\/+$/, '') || '/';
+        const isInboxLanding = path === '/direct' || path === '/direct/inbox';
+        const root = document.documentElement;
+        if (isInboxLanding) root.setAttribute('data-fg-direct-inbox', 'true');
+        else root.removeAttribute('data-fg-direct-inbox');
+        if (path === '/direct' || path === '/direct/inbox') root.setAttribute('data-fg-direct', 'true');
+        else root.removeAttribute('data-fg-direct');
+
+        const restore = () => document.querySelectorAll('[data-fg-notes-tray="true"]').forEach(el => {
+            let saved = [];
+            try { saved = JSON.parse(el.getAttribute('data-fg-notes-tray-style') || '[]'); } catch (_) {}
+            el.removeAttribute('data-fg-notes-tray');
+            el.removeAttribute('data-fg-notes-tray-style');
+            for (const [key, value, priority] of saved) {
+                if (value) el.style.setProperty(key, value, priority || '');
+                else el.style.removeProperty(key);
+            }
         });
-        const seen = new Set();
-        const addContainer = seed => {
-            const container = resolveNotesTrayContainer(seed);
-            if (!container || seen.has(container)) return;
-            seen.add(container);
-            container.setAttribute('data-fg-notes-tray', 'true');
+        if (!enabled || !isInboxLanding) { restore(); return; }
+
+        const hidden = new Set();
+        const hideCandidate = seed => {
+            const target = resolveNotesTrayCandidate(seed);
+            if (!target || hidden.has(target)) return;
+            hidden.add(target);
+            if (target.getAttribute('data-fg-notes-tray') === 'true') return;
+            const saved = ['display', 'visibility', 'height', 'min-height', 'max-height', 'overflow', 'margin', 'padding']
+                .map(key => [key, target.style.getPropertyValue(key), target.style.getPropertyPriority(key)]);
+            target.setAttribute('data-fg-notes-tray-style', JSON.stringify(saved));
+            target.setAttribute('data-fg-notes-tray', 'true');
             for (const [key, value] of Object.entries({display:'none', visibility:'hidden', height:'0px', minHeight:'0px', maxHeight:'0px', overflow:'hidden', margin:'0px', padding:'0px'})) {
-                container.style.setProperty(key.replace(/[A-Z]/g, m => '-' + m.toLowerCase()), value, 'important');
+                target.style.setProperty(key.replace(/[A-Z]/g, m => '-' + m.toLowerCase()), value, 'important');
             }
         };
-        document.querySelectorAll('.xsnw5ke, [data-testid*="note" i]').forEach(addContainer);
-        document.querySelectorAll('div[role="presentation"][data-interactable] ul, ul, [role="list"]').forEach(el => { if (isLikelyNotesList(el)) addContainer(el); });
+        document.querySelectorAll('.xsnw5ke, [data-testid*="note" i], [aria-label*="note" i]').forEach(hideCandidate);
         document.querySelectorAll('span, div, p').forEach(el => {
             if (el.children.length) return;
             const text = (el.textContent || '').trim();
-            if (text.length <= 24 && /^(?:your\s+note|leave\s+a\s+note|add\s+a\s+note|note\.\.\.)$/i.test(text)) addContainer(el);
+            if (text.length <= 24 && /^(?:your\s+note|leave\s+a\s+note|add\s+a\s+note|note\.\.\.)$/i.test(text)) hideCandidate(el);
         });
     }
 
@@ -978,6 +981,10 @@
             return;
         }
     }, true);
+
+    const syncNotesForRoute = () => syncNotesTrayVisibility(!!(window.__FOCUSGRAM_CONFIG__ || {}).hideNotesTray);
+    window.addEventListener('popstate', syncNotesForRoute);
+    window.addEventListener('focusgram:urlchange', syncNotesForRoute);
 
     window.__focusgramUpdateStyles = function () {
         updateStyles();

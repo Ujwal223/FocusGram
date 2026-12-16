@@ -20,6 +20,11 @@
         error: function () { if (_rawConsole && _rawConsole.error) _rawConsole.error.apply(_rawConsole, arguments); }
     };
 
+    function isNotesInboxLanding() {
+        const path = (window.location.pathname || '').toLowerCase().replace(/\/+$/, '') || '/';
+        return path === '/direct' || path === '/direct/inbox';
+    }
+
     // If running in the headless background direct message session, bail out immediately.
     // The background session only monitors incoming DMs via dm_watcher.js and must never
     // inject foreground UI bars, report URL changes, trigger theme changes, or hijack ports.
@@ -33,6 +38,11 @@
 
     function postToNative(message) {
         if (!message) return;
+        const isFollowBatch = message.action === 'followListBatch';
+        const followMeta = isFollowBatch ? {
+            listType: String(message.listType || ''),
+            userCount: Array.isArray(message.users) ? message.users.length : 0
+        } : null;
         try {
             if (typeof browser !== 'undefined' && browser.runtime) {
                 // Deliver directly to Android from this tab's GeckoSession. The
@@ -40,13 +50,23 @@
                 // don't expose native messaging to content scripts.
                 const forwardToBackground = function () {
                     if (typeof browser.runtime.sendMessage === 'function') {
-                        browser.runtime.sendMessage(message).catch(() => {});
+                        browser.runtime.sendMessage(message).then(() => {
+                            if (isFollowBatch) console.debug('[FocusGram Follow Insights] page forwarded through background', followMeta);
+                        }).catch((error) => {
+                            if (isFollowBatch) console.debug('[FocusGram Follow Insights] background forwarding failed', String(error && error.name || 'error'));
+                        });
                     }
                 };
                 if (typeof browser.runtime.sendNativeMessage === 'function') {
                     try {
-                        browser.runtime.sendNativeMessage('focusgram', message).catch(forwardToBackground);
+                        browser.runtime.sendNativeMessage('focusgram', message).then(() => {
+                            if (isFollowBatch) console.debug('[FocusGram Follow Insights] native message sent', followMeta);
+                        }).catch((error) => {
+                            if (isFollowBatch) console.debug('[FocusGram Follow Insights] native messaging failed; trying background', String(error && error.name || 'error'));
+                            forwardToBackground();
+                        });
                     } catch (_) {
+                        if (isFollowBatch) console.debug('[FocusGram Follow Insights] native messaging threw; trying background');
                         forwardToBackground();
                     }
                 } else if (typeof browser.runtime.sendMessage === 'function') {
@@ -2349,10 +2369,7 @@
             }
 
             /* Reels fixed scroller */
-            [data-fg-reel-scroller],
-            div[style*="position: fixed"][style*="overflow-y: scroll"],
-            div[style*="position: fixed"][style*="overflow-y: auto"],
-            div[style*="position: fixed"][style*="overflow: scroll"] {
+            [data-fg-reel-scroller] {
                 bottom: 0px !important;
                 height: 100% !important;
                 max-height: none !important;
@@ -2361,8 +2378,6 @@
                 overscroll-behavior-y: contain !important;
                 -webkit-overflow-scrolling: touch !important;
                 touch-action: pan-y !important;
-                will-change: scroll-position !important;
-                contain: strict !important;
             }
 
             /* Container full-bleed lock for Reels */
@@ -2382,10 +2397,7 @@
 
             /* Each Reel Card & Video Container: GPU accelerated layer & layout isolation */
             [data-fg-reel-card],
-            [data-fg-reel],
-            html[data-fg-island="FLOATING"] main section,
-            html[data-fg-island="FLOATING"] main article,
-            html[data-fg-island="FLOATING"] div[role="region"] {
+            [data-fg-reel] {
                 height: 100% !important;
                 min-height: 100% !important;
                 max-height: 100% !important;
@@ -2395,9 +2407,6 @@
                 background-color: #000000 !important;
                 scroll-snap-align: start !important;
                 scroll-snap-stop: normal !important;
-                contain: layout paint !important;
-                will-change: transform !important;
-                transform: translateZ(0) !important;
             }
 
             /* Video scaling: edge-to-edge presentation */
@@ -2675,12 +2684,12 @@
             `;
         }
 
-        if (currentSettings.hideNotesTray) {
+        if (currentSettings.hideNotesTray && isNotesInboxLanding()) {
             css += `
-                html[data-fg-direct][data-fg-direct-inbox] ul:has(li .xsnw5ke),
-                html[data-fg-direct][data-fg-direct-inbox] div[role="presentation"][data-interactable]:has(ul),
-                html[data-fg-direct][data-fg-direct-inbox] div:has(> div > div > ul:has(li .xsnw5ke)),
-                html[data-fg-direct][data-fg-direct-inbox] div[data-fg-notes-tray="true"] {
+                html[data-fg-direct-inbox="true"] ul:has(li .xsnw5ke),
+                html[data-fg-direct-inbox="true"] div[role="presentation"][data-interactable]:has(ul:has(li .xsnw5ke)),
+                html[data-fg-direct-inbox="true"] div:has(> div > div > ul:has(li .xsnw5ke)),
+                html[data-fg-direct-inbox="true"] div[data-fg-notes-tray="true"] {
                     display: none !important;
                     visibility: hidden !important;
                     height: 0 !important;
@@ -2822,13 +2831,10 @@
                 }
             });
 
-            if (currentSettings.hideNotesTray) {
+            if (currentSettings.hideNotesTray && isNotesInboxLanding()) {
                 document.querySelectorAll('div.x1c4vz4f, div[role="presentation"][data-interactable]').forEach(container => {
                     if (container.querySelector('ul') || container.querySelector('.xsnw5ke')) {
-                        container.setAttribute('data-fg-notes-tray', 'true');
-                        container.style.setProperty('display', 'none', 'important');
-                        container.style.setProperty('visibility', 'hidden', 'important');
-                        container.style.setProperty('height', '0px', 'important');
+                        hideNotesTrayElement(container);
                     }
                 });
             }
@@ -3452,8 +3458,8 @@
     }, true);
 
     function isDirectInboxPath(path) {
-        const p = (path || '').toLowerCase();
-        return p === '/direct' || p === '/direct/' || p === '/direct/inbox' || p.startsWith('/direct/inbox/');
+        const p = (path || '').toLowerCase().replace(/\/+$/, '') || '/';
+        return p === '/direct' || p === '/direct/inbox';
     }
 
     function isSafeNotesTrayContainer(el) {
@@ -3466,10 +3472,31 @@
         return !rect || rect.height <= 260;
     }
 
+    const NOTES_TRAY_STYLE_KEYS = ['display', 'visibility', 'height', 'min-height', 'max-height', 'overflow', 'margin', 'padding'];
+
+    function hideNotesTrayElement(el) {
+        if (!el || !isSafeNotesTrayContainer(el)) return;
+        if (el.getAttribute('data-fg-notes-tray') !== 'true') {
+            const saved = NOTES_TRAY_STYLE_KEYS.map(key => [key, el.style.getPropertyValue(key), el.style.getPropertyPriority(key)]);
+            el.setAttribute('data-fg-notes-tray-style', JSON.stringify(saved));
+        }
+        el.setAttribute('data-fg-notes-tray', 'true');
+        for (const [key, value] of Object.entries({display:'none', visibility:'hidden', height:'0px', minHeight:'0px', maxHeight:'0px', overflow:'hidden', margin:'0px', padding:'0px'})) {
+            el.style.setProperty(key.replace(/[A-Z]/g, m => '-' + m.toLowerCase()), value, 'important');
+        }
+    }
+
     function restoreNotesTrayElement(el) {
         if (!el) return;
+        let saved = [];
+        try { saved = JSON.parse(el.getAttribute('data-fg-notes-tray-style') || '[]'); } catch (_) {}
+        for (const key of NOTES_TRAY_STYLE_KEYS) {
+            const entry = saved.find(item => item[0] === key);
+            if (!entry || !entry[1]) el.style.removeProperty(key);
+            else el.style.setProperty(key, entry[1], entry[2] || '');
+        }
         el.removeAttribute('data-fg-notes-tray');
-        ['display', 'visibility', 'height', 'min-height', 'max-height', 'overflow', 'margin', 'padding'].forEach(k => el.style.removeProperty(k));
+        el.removeAttribute('data-fg-notes-tray-style');
     }
 
     function restoreNotesTray() {
@@ -3525,8 +3552,11 @@
         try {
             const path = (window.location.pathname || '').toLowerCase();
             const inbox = isDirectInboxPath(path);
-            document.documentElement.toggleAttribute('data-fg-direct', path.startsWith('/direct'));
-            document.documentElement.toggleAttribute('data-fg-direct-inbox', inbox);
+            const root = document.documentElement;
+            if (path.startsWith('/direct')) root.setAttribute('data-fg-direct', 'true');
+            else root.removeAttribute('data-fg-direct');
+            if (inbox) root.setAttribute('data-fg-direct-inbox', 'true');
+            else root.removeAttribute('data-fg-direct-inbox');
             if (!currentSettings.hideNotesTray || !inbox) { restoreNotesTray(); return; }
             document.querySelectorAll('[data-fg-notes-tray="true"]').forEach(el => {
                 if (!isSafeNotesTrayContainer(el)) restoreNotesTrayElement(el);
@@ -3536,10 +3566,7 @@
                 const container = resolveNotesTrayContainer(seed);
                 if (!container || seen.has(container)) return;
                 seen.add(container);
-                container.setAttribute('data-fg-notes-tray', 'true');
-                for (const [key, value] of Object.entries({display:'none', visibility:'hidden', height:'0px', minHeight:'0px', maxHeight:'0px', overflow:'hidden', margin:'0px', padding:'0px'})) {
-                    container.style.setProperty(key.replace(/[A-Z]/g, m => '-' + m.toLowerCase()), value, 'important');
-                }
+                hideNotesTrayElement(container);
             };
             document.querySelectorAll('.xsnw5ke, [data-testid*="note" i]').forEach(addContainer);
             document.querySelectorAll('div[role="presentation"][data-interactable] ul, ul, [role="list"]').forEach(el => { if (isLikelyNotesList(el)) addContainer(el); });
@@ -6942,6 +6969,7 @@
     let activeFollowRouteKey = '';
     let activeFollowRouteEnteredAt = Date.now();
     let sentFollowUserIds = new Set();
+    let recentFollowPages = new Set();
 
     function parseActiveFollowRoute() {
         const parts = (window.location.pathname || '').toLowerCase().replace(/\/+$/, '').split('/').filter(Boolean);
@@ -6958,15 +6986,30 @@
         activeFollowRouteKey = route ? route.key : '';
         activeFollowRouteEnteredAt = Date.now();
         sentFollowUserIds = new Set();
+        recentFollowPages.clear();
         if (clearCache && typeof browser !== 'undefined' && browser.runtime?.sendMessage) {
             browser.runtime.sendMessage({ action: 'clearFollowListCache' }).catch(() => {});
         }
     }
 
     function handleFollowListBatch(detail) {
-        if (!detail || currentSettings.followTrackerEnabled === false) return;
+        if (!detail) {
+            console.debug('[FocusGram Follow Insights] ignored empty page event');
+            return;
+        }
+        if (currentSettings.followTrackerEnabled === false) {
+            console.debug('[FocusGram Follow Insights] page event ignored: feature disabled');
+            return;
+        }
         const route = parseActiveFollowRoute();
-        if (!route || String(detail.listType || '').toLowerCase() !== route.listType) return;
+        if (!route) {
+            console.debug('[FocusGram Follow Insights] page event ignored: current route is not a follow list');
+            return;
+        }
+        if (String(detail.listType || '').toLowerCase() !== route.listType) {
+            console.debug('[FocusGram Follow Insights] page event ignored: list type does not match route');
+            return;
+        }
         if (route.key !== activeFollowRouteKey) {
             activeFollowRouteKey = route.key;
             sentFollowUserIds = new Set();
@@ -6974,6 +7017,15 @@
         const isFirstPage = detail.fromCache
             ? sentFollowUserIds.size === 0 && !!(detail.isFirstPage || detail.hasFirstPage)
             : !!detail.isFirstPage;
+        const pageUsers = Array.isArray(detail.users) ? detail.users : [];
+        const signature = [route.key, String(detail.targetIgId || ''), isFirstPage ? 'first' : 'next', detail.hasMore ? 'more' : 'end',
+            pageUsers.map(user => String(user && (user.userId || user.pk || user.id) || '')).join(',')].join('|');
+        if (recentFollowPages.has(signature)) {
+            console.debug('[FocusGram Follow Insights] duplicate page event ignored');
+            return;
+        }
+        recentFollowPages.add(signature);
+        if (recentFollowPages.size > 24) recentFollowPages.delete(recentFollowPages.values().next().value);
         if (isFirstPage) sentFollowUserIds = new Set();
         const users = [];
         for (const user of (Array.isArray(detail.users) ? detail.users : [])) {
@@ -6989,6 +7041,9 @@
             });
         }
         if (detail.fromCache && !users.length && sentFollowUserIds.size) return;
+        console.debug('[FocusGram Follow Insights] forwarding page to Android', {
+            listType: route.listType, userCount: users.length, isFirstPage, hasMore: !!detail.hasMore
+        });
         postToNative({
             action: 'followListBatch', pageUsername: route.username, listType: route.listType,
             targetIgId: String(detail.targetIgId || ''), hasMore: !!detail.hasMore,
@@ -6998,23 +7053,49 @@
 
     function hydrateFollowListFromCache() {
         const route = parseActiveFollowRoute();
-        if (!route || currentSettings.followTrackerEnabled === false || typeof browser === 'undefined' ||
-            !browser.runtime || typeof browser.runtime.sendMessage !== 'function') return;
+        if (!route) {
+            console.debug('[FocusGram Follow Insights] cache lookup skipped: not on a follow list');
+            return;
+        }
+        if (currentSettings.followTrackerEnabled === false) {
+            console.debug('[FocusGram Follow Insights] cache lookup skipped: feature disabled');
+            return;
+        }
+        if (typeof browser === 'undefined' || !browser.runtime || typeof browser.runtime.sendMessage !== 'function') {
+            console.debug('[FocusGram Follow Insights] cache lookup unavailable: runtime messaging missing');
+            return;
+        }
         browser.runtime.sendMessage({
             action: 'getFollowListCache', listType: route.listType, since: activeFollowRouteEnteredAt - 5000
         }).then((response) => {
-            for (const entry of (response && Array.isArray(response.entries) ? response.entries : [])) {
+            const entries = response && Array.isArray(response.entries) ? response.entries : [];
+            console.debug('[FocusGram Follow Insights] cache lookup completed', { listType: route.listType, entries: entries.length });
+            for (const entry of entries) {
                 handleFollowListBatch(Object.assign({}, entry, { fromCache: true }));
             }
-        }).catch(() => {});
+        }).catch((error) => console.debug('[FocusGram Follow Insights] cache lookup failed', String(error && error.name || 'error')));
     }
 
-    window.addEventListener('focusgram:follow-list-detected', (event) => handleFollowListBatch(event.detail));
-    document.addEventListener('focusgram:follow-list-detected', (event) => handleFollowListBatch(event.detail));
+    window.addEventListener('message', (event) => {
+        if (event.source !== window || event.origin !== window.location.origin || !event.data ||
+            event.data.type !== 'FOCUSGRAM_FOLLOW_SCAN_PAGE' || !event.data.payload) return;
+        console.debug('[FocusGram Follow Insights] received page response from in-page observer', {
+            listType: event.data.payload.listType,
+            userCount: Array.isArray(event.data.payload.users) ? event.data.payload.users.length : 0,
+            hasMore: !!event.data.payload.hasMore
+        });
+        handleFollowListBatch(event.data.payload);
+    });
     if (typeof browser !== 'undefined' && browser.runtime?.onMessage) {
         browser.runtime.onMessage.addListener((msg) => {
             if (!msg) return;
-            if (msg.action === 'followListCaptured') handleFollowListBatch(msg);
+            if (msg.action === 'followListCaptured') {
+                console.debug('[FocusGram Follow Insights] background page received', {
+                    listType: msg.listType, userCount: Array.isArray(msg.users) ? msg.users.length : 0,
+                    first: !!msg.isFirstPage, hasMore: !!msg.hasMore
+                });
+                handleFollowListBatch(msg);
+            }
             else if (msg.action === 'followTrackerReset') resetFollowTrackerRouteState(false);
             else if (msg.action === 'followTrackerReload') {
                 resetFollowTrackerRouteState(true);

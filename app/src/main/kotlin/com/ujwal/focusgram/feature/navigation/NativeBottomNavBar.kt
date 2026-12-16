@@ -482,7 +482,6 @@ fun NativeBottomNavBar(
                                                     lastTabClickTime = now
                                                     lastClickedTab = NavTab.PROFILE.name
                                                     onOpenProfile()
-                                                    onNavClick?.invoke("profile")
                                                 }
                                             }
                                         }
