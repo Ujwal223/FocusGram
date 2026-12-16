@@ -1,4 +1,4 @@
-package com.ujwal.focusgram.feature.followtracker
+package com.ujwal.focusgram.features.followtracker
 
 import com.ujwal.focusgram.core.database.FollowCheckLogEntity
 import com.ujwal.focusgram.core.database.FollowSnapshotUserEntity

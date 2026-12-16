@@ -1,4 +1,4 @@
-package com.ujwal.focusgram.feature.followtracker
+package com.ujwal.focusgram.features.followtracker
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background

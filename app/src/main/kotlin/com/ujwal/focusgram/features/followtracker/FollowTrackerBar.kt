@@ -1,4 +1,4 @@
-package com.ujwal.focusgram.feature.followtracker
+package com.ujwal.focusgram.features.followtracker
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn

@@ -1,4 +1,4 @@
-package com.ujwal.focusgram.feature.followtracker
+package com.ujwal.focusgram.features.followtracker
 
 import android.graphics.BitmapFactory
 import android.util.Base64

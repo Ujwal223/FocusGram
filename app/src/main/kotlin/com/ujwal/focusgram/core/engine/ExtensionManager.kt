@@ -4,8 +4,8 @@ import android.util.Log
 import com.ujwal.focusgram.FocusGramApp
 import com.ujwal.focusgram.core.model.FocusSettings
 import com.ujwal.focusgram.core.model.IslandMode
-import com.ujwal.focusgram.feature.followtracker.FollowListType
-import com.ujwal.focusgram.feature.followtracker.FollowUserSnapshot
+import com.ujwal.focusgram.features.followtracker.FollowListType
+import com.ujwal.focusgram.features.followtracker.FollowUserSnapshot
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.MutableStateFlow
