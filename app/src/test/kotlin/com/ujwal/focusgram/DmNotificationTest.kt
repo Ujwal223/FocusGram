@@ -92,7 +92,7 @@ class DmNotificationTest {
 
     @Test
     fun testSingleMessageEventsUseTheirActualPreviewForDeduplication() {
-        val managerFile = getFile("src/main/kotlin/com/ujwal/focusgram/feature/notifications/DmNotificationManager.kt")
+        val managerFile = getFile("src/main/kotlin/com/ujwal/focusgram/features/notifications/DmNotificationManager.kt")
         val code = managerFile.readText()
 
         assertTrue(
@@ -260,7 +260,7 @@ class DmNotificationTest {
 
     @Test
     fun testDmNotificationServiceLifecycleActions() {
-        val serviceFile = getFile("src/main/kotlin/com/ujwal/focusgram/feature/notifications/DmNotificationService.kt")
+        val serviceFile = getFile("src/main/kotlin/com/ujwal/focusgram/features/notifications/DmNotificationService.kt")
         assertTrue("DmNotificationService.kt must exist", serviceFile.exists())
         val code = serviceFile.readText()
 

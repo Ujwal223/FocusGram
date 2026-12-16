@@ -147,7 +147,7 @@ class FeatureEnhancementsAndFixesTest {
 
     @Test
     fun testPerUserIncrementalNotificationCounterAndTitle() {
-        val dmManagerFile = getFile("src/main/kotlin/com/ujwal/focusgram/feature/notifications/DmNotificationManager.kt").readText()
+        val dmManagerFile = getFile("src/main/kotlin/com/ujwal/focusgram/features/notifications/DmNotificationManager.kt").readText()
 
         // Verify title uses sender nickname/first name, not generic FocusGram
         assertTrue("Notification title must use sender name when not chat locked",
@@ -242,14 +242,14 @@ class FeatureEnhancementsAndFixesTest {
         assertTrue("dm_watcher must run scanTitleBadge",
             dmWatcherJs.contains("scanTitleBadge()"))
 
-        val dmServiceFile = getFile("src/main/kotlin/com/ujwal/focusgram/feature/notifications/DmNotificationService.kt").readText()
+        val dmServiceFile = getFile("src/main/kotlin/com/ujwal/focusgram/features/notifications/DmNotificationService.kt").readText()
         assertFalse("DmNotificationService must never call stopForeground(STOP_FOREGROUND_REMOVE) which crashes background service on Android 12+",
             dmServiceFile.contains("stopForeground(STOP_FOREGROUND_REMOVE)"))
     }
 
     @Test
     fun testHeadlessSessionLifecycleAndResourceTeardown() {
-        val dmServiceFile = getFile("src/main/kotlin/com/ujwal/focusgram/feature/notifications/DmNotificationService.kt").readText()
+        val dmServiceFile = getFile("src/main/kotlin/com/ujwal/focusgram/features/notifications/DmNotificationService.kt").readText()
 
         assertTrue("ACTION_APP_FOREGROUND must stop headless session",
             dmServiceFile.contains("ACTION_APP_FOREGROUND ->") &&
@@ -319,7 +319,7 @@ class FeatureEnhancementsAndFixesTest {
         assertTrue("Debounce must be 50ms for instant reactivity",
             dmWatcherJs.contains("}, 50);"))
 
-        val dmManagerFile = getFile("src/main/kotlin/com/ujwal/focusgram/feature/notifications/DmNotificationManager.kt").readText()
+        val dmManagerFile = getFile("src/main/kotlin/com/ujwal/focusgram/features/notifications/DmNotificationManager.kt").readText()
 
         assertTrue("DmNotificationManager must implement cancelAllDmNotifications",
             dmManagerFile.contains("fun cancelAllDmNotifications()"))
