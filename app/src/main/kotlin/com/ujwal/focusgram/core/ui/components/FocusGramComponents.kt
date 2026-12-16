@@ -28,6 +28,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -62,33 +63,37 @@ fun FocusGramCard(
     content: @Composable () -> Unit
 ) {
     val isDark = isSystemInDarkTheme()
-    val shape = RoundedCornerShape(16.dp)
-    val glassBorderBrush = Brush.verticalGradient(
-        colors = if (isDark) {
-            listOf(
-                Color(0x2DFFFFFF),
-                Color(0x0DFFFFFF)
-            )
-        } else {
-            listOf(
-                Color(0x1F000000),
-                Color(0x0D000000)
-            )
-        }
-    )
-    val glassBgBrush = Brush.verticalGradient(
-        colors = if (isDark) {
-            listOf(
-                backgroundColor.copy(alpha = 0.90f),
-                backgroundColor.copy(alpha = 0.78f)
-            )
-        } else {
-            listOf(
-                backgroundColor,
-                backgroundColor
-            )
-        }
-    )
+    val shape = remember { RoundedCornerShape(16.dp) }
+    val glassBorderBrush = remember(isDark) {
+        Brush.verticalGradient(
+            colors = if (isDark) {
+                listOf(
+                    Color(0x2DFFFFFF),
+                    Color(0x0DFFFFFF)
+                )
+            } else {
+                listOf(
+                    Color(0x1F000000),
+                    Color(0x0D000000)
+                )
+            }
+        )
+    }
+    val glassBgBrush = remember(isDark, backgroundColor) {
+        Brush.verticalGradient(
+            colors = if (isDark) {
+                listOf(
+                    backgroundColor.copy(alpha = 0.90f),
+                    backgroundColor.copy(alpha = 0.78f)
+                )
+            } else {
+                listOf(
+                    backgroundColor,
+                    backgroundColor
+                )
+            }
+        )
+    }
 
     val cardModifier = if (onClick != null) {
         modifier

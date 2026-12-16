@@ -35,6 +35,7 @@ class UserScriptManager(private val context: Context) {
         val blockDmReelsSwipingJson = org.json.JSONObject.quote(settings.blockDmReelsSwiping.toString())
         val configJs = """
             (function() {
+                window.__FG_DEBUG__ = ${com.ujwal.focusgram.BuildConfig.DEBUG};
                 window.__FOCUSGRAM_CONFIG__ = {
                     noAds: ${settings.noAds},
                     hideStories: ${settings.noStories},
@@ -57,7 +58,9 @@ class UserScriptManager(private val context: Context) {
                     videoDownloadEnabled: ${settings.videoDownloadEnabled},
                     portraitOnly: ${settings.portraitOnly},
                     storySearchEnabled: ${settings.storySearchEnabled},
-                    customBioFontsEnabled: ${settings.customBioFontsEnabled}
+                    customBioFontsEnabled: ${settings.customBioFontsEnabled},
+                    followTrackerEnabled: ${settings.followTrackerEnabled},
+                    dmExtendedFileUploadEnabled: ${settings.dmExtendedFileUploadEnabled}
                 };
                 window.__FOCUSGRAM_GHOST_CONFIG__ = {
                     enabled: ${settings.ghostModeEnabled},
@@ -106,7 +109,9 @@ class UserScriptManager(private val context: Context) {
                     blockSponsored: ${settings.noAds},
                     blockSuggested: ${settings.hideSuggestedPosts},
                     storySearchEnabled: ${settings.storySearchEnabled},
-                    customBioFontsEnabled: ${settings.customBioFontsEnabled}
+                    customBioFontsEnabled: ${settings.customBioFontsEnabled},
+                    followTrackerEnabled: ${settings.followTrackerEnabled},
+                    dmExtendedFileUploadEnabled: ${settings.dmExtendedFileUploadEnabled}
                 };
                 if (window.__fgSetFilterConfig) {
                     window.__fgSetFilterConfig(filterUpdatePayload);
@@ -173,6 +178,10 @@ class UserScriptManager(private val context: Context) {
             "stealth_instagram.js"
         )
         val bundle = StringBuilder()
+        bundle.append("window.__FG_DEBUG__ = ${com.ujwal.focusgram.BuildConfig.DEBUG};\n")
+        if (!com.ujwal.focusgram.BuildConfig.DEBUG) {
+            bundle.append("var console = (function(raw) { var noop = function() {}; return { log: noop, debug: noop, info: noop, warn: raw && raw.warn ? raw.warn.bind(raw) : noop, error: raw && raw.error ? raw.error.bind(raw) : noop }; })(window.console);\n")
+        }
         bundle.append("""
             if ((function() {
                 try {

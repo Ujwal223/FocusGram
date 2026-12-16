@@ -5,6 +5,15 @@
 
 'use strict';
 
+const _rawConsole = globalThis.console;
+const console = {
+    log: function () { if (cachedSettings && cachedSettings.debugLogs === true && _rawConsole.log) _rawConsole.log.apply(_rawConsole, arguments); },
+    debug: function () { if (cachedSettings && cachedSettings.debugLogs === true && _rawConsole.debug) _rawConsole.debug.apply(_rawConsole, arguments); },
+    info: function () { if (cachedSettings && cachedSettings.debugLogs === true && _rawConsole.info) _rawConsole.info.apply(_rawConsole, arguments); },
+    warn: function () { if (_rawConsole.warn) _rawConsole.warn.apply(_rawConsole, arguments); },
+    error: function () { if (_rawConsole.error) _rawConsole.error.apply(_rawConsole, arguments); }
+};
+
 let cachedSettings = {
     noAds: true,
     noStories: false,
@@ -26,6 +35,8 @@ let cachedSettings = {
     videoDownloadEnabled: false,
     storySearchEnabled: true,
     customBioFontsEnabled: true,
+    followTrackerEnabled: true,
+    debugLogs: false,
     chatLockMode: 'individual',
     chatLockAll: false,
     lockedChatIds: [],
@@ -258,6 +269,64 @@ if (typeof browser !== 'undefined' && browser.webRequest && browser.webRequest.o
     );
 }
 
+// Cache only the follower/following pages the user opens. These local batches let
+// Follow Insights collect pagination pages in the content script without Kotlin HTTP.
+const followListCache = new Map();
+if (typeof browser !== 'undefined' && browser.webRequest && browser.webRequest.onBeforeRequest &&
+    typeof browser.webRequest.filterResponseData === 'function') {
+    browser.webRequest.onBeforeRequest.addListener((details) => {
+        if (cachedSettings.followTrackerEnabled === false) return;
+        const docUrl = (details.documentUrl || details.originUrl || '').toLowerCase();
+        if (/\/(?:accounts\/login|accounts\/signup|two_factor|challenge)/.test(docUrl)) return;
+        const url = details.url || '';
+        if (/[?&]query=[^&]+/i.test(url)) return;
+        const match = url.match(/\/api\/v1\/friendships\/(\d+)\/(followers|following)\b/i);
+        if (!match) return;
+
+        const targetIgId = match[1];
+        const listType = match[2].toLowerCase();
+        const isFirstPage = !/[?&]max_id=[^&]+/i.test(url);
+        const cacheKey = `${targetIgId}_${listType}`;
+        try {
+            const filter = browser.webRequest.filterResponseData(details.requestId);
+            const chunks = [];
+            filter.ondata = (event) => {
+                chunks.push(event.data);
+                filter.write(event.data);
+            };
+            filter.onstop = async () => {
+                filter.close();
+                try {
+                    const json = JSON.parse((await new Blob(chunks).text()).replace(/^for\s*\(\s*;\s*;\s*\)\s*;\s*/, ''));
+                    const rawUsers = Array.isArray(json.users) ? json.users : [];
+                    const users = rawUsers.map((u) => ({
+                        userId: String(u && (u.pk || u.pk_id || u.id) || '').trim(),
+                        username: String(u && u.username || ''),
+                        fullName: String(u && u.full_name || ''),
+                        profilePicUrl: String(u && u.profile_pic_url || ''),
+                        isVerified: !!(u && u.is_verified)
+                    })).filter((u) => u.userId);
+                    const existing = isFirstPage ? null : followListCache.get(cacheKey);
+                    const userMap = new Map((existing ? existing.users : []).map((u) => [u.userId, u]));
+                    users.forEach((u) => userMap.set(u.userId, u));
+                    const hasMore = (json.next_max_id != null && String(json.next_max_id).length > 0) || json.has_more === true;
+                    followListCache.set(cacheKey, {
+                        targetIgId, listType, users: Array.from(userMap.values()), hasMore,
+                        isFirstPage, hasFirstPage: !!(isFirstPage || (existing && existing.hasFirstPage)),
+                        capturedAt: Date.now()
+                    });
+                    while (followListCache.size > 5) followListCache.delete(followListCache.keys().next().value);
+                    broadcastToTabs({ action: 'followListCaptured', targetIgId, listType, users, hasMore, isFirstPage });
+                } catch (error) {
+                    console.warn('[FocusGram] Could not parse Follow Insights page:', error);
+                }
+            };
+        } catch (error) {
+            console.warn('[FocusGram] Could not observe Follow Insights response:', error);
+        }
+    }, { urls: ["*://*.instagram.com/api/v1/friendships/*/followers*", "*://*.instagram.com/api/v1/friendships/*/following*"] }, ["blocking"]);
+}
+
 let nativePort = null;
 const pendingNativeMessages = [];
 
@@ -311,6 +380,10 @@ function connectNativePort() {
 
                 if (msg.action === 'updateSettings' && msg.settings) {
                     Object.assign(cachedSettings, msg.settings);
+                }
+                if (msg.action === 'hydrateFollowAvatars' && Array.isArray(msg.items)) {
+                    hydrateFollowAvatars(msg.targetKey || '', msg.checkedAt || 0, msg.items);
+                    return;
                 }
                 if (msg.revealMode) {
                     cachedSettings.unblurMode = msg.revealMode;
@@ -409,6 +482,22 @@ if (typeof browser !== 'undefined' && browser.runtime && browser.runtime.onMessa
             return false;
         }
 
+        if (message.action === 'getFollowListCache') {
+            const type = String(message.listType || '').toLowerCase();
+            const since = Number(message.since || 0);
+            const entries = Array.from(followListCache.values()).filter((entry) =>
+                (!type || entry.listType === type) && entry.capturedAt >= since
+            );
+            if (typeof sendResponse === 'function') sendResponse({ entries });
+            return false;
+        }
+
+        if (message.action === 'clearFollowListCache') {
+            followListCache.clear();
+            if (typeof sendResponse === 'function') sendResponse({ status: 'cleared' });
+            return false;
+        }
+
         if (message.action === 'broadcastToTabs' && message.payload) {
             broadcastToTabs(message.payload);
             if (typeof sendResponse === 'function') {
@@ -438,5 +527,28 @@ if (typeof browser !== 'undefined' && browser.runtime && browser.runtime.onMessa
         }
         return false;
     });
+}
+
+async function hydrateFollowAvatars(targetKey, checkedAt, items) {
+    const hydrated = {};
+    for (const item of items.slice(0, 40)) {
+        if (!item || !item.userId || !item.url) continue;
+        try {
+            const url = new URL(item.url);
+            if (!/(^|\.)cdninstagram\.com$|(^|\.)fbcdn\.net$/.test(url.hostname)) continue;
+            const response = await fetch(url.href, { cache: 'force-cache', credentials: 'omit' });
+            if (!response.ok) continue;
+            const blob = await response.blob();
+            if (!blob.size || blob.size > 512 * 1024) continue;
+            const dataUrl = await new Promise((resolve) => {
+                const reader = new FileReader();
+                reader.onloadend = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+                reader.onerror = () => resolve('');
+                reader.readAsDataURL(blob);
+            });
+            if (dataUrl) hydrated[item.userId] = dataUrl;
+        } catch (_) {}
+    }
+    if (Object.keys(hydrated).length) sendToNative({ action: 'followAvatarsHydrated', targetKey, checkedAt, avatars: hydrated });
 }
 

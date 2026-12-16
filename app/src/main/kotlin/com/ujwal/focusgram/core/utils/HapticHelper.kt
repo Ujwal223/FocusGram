@@ -3,6 +3,7 @@ package com.ujwal.focusgram.core.utils
 import android.content.Context
 import android.os.Build
 import android.os.SystemClock
+import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -13,9 +14,9 @@ import android.view.View
 /**
  * Haptic and vibration feedback utility.
  *
- * Uses direct physical motor pulses (25-60ms) to ensure consistent tactile response
- * across both ERM (eccentric rotating mass) and LRA (linear resonant actuator) hardware,
- * even when system-level touch feedback is toggled off in device settings.
+ * Uses [VibrationAttributes.USAGE_TOUCH] on Android 13+ (required on Pixel/AOSP LRA
+ * devices so touch vibrations are not suppressed as USAGE_UNKNOWN) with predefined
+ * hardware effects when supported and timed one-shot fallback for ERM motors.
  */
 object HapticHelper {
 
@@ -30,13 +31,62 @@ object HapticHelper {
             val vibratorManager = context.getSystemService(VibratorManager::class.java)
             vibratorManager?.defaultVibrator
         } else {
+            @Suppress("DEPRECATION")
             context.getSystemService(Vibrator::class.java)
         }
     }
 
+    private fun vibrateEffect(
+        context: Context,
+        effect: VibrationEffect,
+        usage: Int
+    ) {
+        val vibrator = getVibrator(context) ?: return
+        if (!vibrator.hasVibrator()) return
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val attrs = VibrationAttributes.Builder()
+                    .setUsage(usage)
+                    .build()
+                vibrator.vibrate(effect, attrs)
+            } else {
+                vibrator.vibrate(effect)
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Hardware vibration failed: ${e.message}")
+        }
+    }
+
+    private fun touchUsage(): Int {
+        // Use USAGE_MEDIA on API 33+ because USAGE_TOUCH is suppressed (ignored_for_settings)
+        // on Pixel devices when system Touch Feedback is toggled off.
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            VibrationAttributes.USAGE_MEDIA
+        } else {
+            0
+        }
+    }
+
+    private fun createTouchEffect(
+        vibrator: Vibrator,
+        fallbackEffect: VibrationEffect,
+        predefinedEffectId: Int
+    ): VibrationEffect {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val support = try {
+                vibrator.areEffectsSupported(predefinedEffectId)
+            } catch (_: Exception) {
+                intArrayOf(Vibrator.VIBRATION_EFFECT_SUPPORT_NO)
+            }
+            if (support.isNotEmpty() && support[0] == Vibrator.VIBRATION_EFFECT_SUPPORT_YES) {
+                return VibrationEffect.createPredefined(predefinedEffectId)
+            }
+        }
+        return fallbackEffect
+    }
+
     /**
      * Drum-wheel scroll tick pulse.
-     * 35ms pulse overcomes ERM motor inertia while delivering distinct tactile feedback on LRA hardware.
      * Debounced at 35ms to prevent pulse queueing during rapid flings.
      */
     fun performWheelTick(context: Context, view: View? = null) {
@@ -46,12 +96,9 @@ object HapticHelper {
 
         val vibrator = getVibrator(context)
         if (vibrator != null && vibrator.hasVibrator()) {
-            try {
-                val effect = VibrationEffect.createOneShot(35L, VibrationEffect.DEFAULT_AMPLITUDE)
-                vibrator.vibrate(effect)
-            } catch (e: Exception) {
-                Log.w(TAG, "Hardware wheel tick failed: ${e.message}")
-            }
+            val fallback = VibrationEffect.createOneShot(35L, VibrationEffect.DEFAULT_AMPLITUDE)
+            val effect = createTouchEffect(vibrator, fallback, VibrationEffect.EFFECT_TICK)
+            vibrateEffect(context, effect, touchUsage())
         }
 
         // Companion View haptic for devices that integrate with platform accessibility
@@ -72,30 +119,25 @@ object HapticHelper {
         val vibrator = getVibrator(context) ?: return
         if (!vibrator.hasVibrator()) return
 
-        try {
-            val pattern = longArrayOf(0, 280, 140, 280)
-            val effect = VibrationEffect.createWaveform(pattern, -1)
-            vibrator.vibrate(effect)
-            Log.d(TAG, "Session completion vibration triggered successfully")
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to vibrate for session completion: ${e.message}", e)
+        val pattern = longArrayOf(0, 280, 140, 280)
+        val effect = VibrationEffect.createWaveform(pattern, -1)
+        val usage = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            VibrationAttributes.USAGE_ALARM
+        } else {
+            0
         }
+        vibrateEffect(context, effect, usage)
     }
 
     /**
-     * Performs a tactile click pulse (25ms) when a tab or button is tapped.
-     * Uses direct motor pulse so devices with ERM or LRA motors vibrate regardless of
-     * system touch-feedback toggles, matching media apps like MX Player.
+     * Performs a tactile click pulse when a tab or button is tapped.
      */
     fun performClick(context: Context, view: View? = null) {
         val vibrator = getVibrator(context)
         if (vibrator != null && vibrator.hasVibrator()) {
-            try {
-                val effect = VibrationEffect.createOneShot(25L, VibrationEffect.DEFAULT_AMPLITUDE)
-                vibrator.vibrate(effect)
-            } catch (e: Exception) {
-                Log.w(TAG, "Hardware click vibration failed: ${e.message}")
-            }
+            val fallback = VibrationEffect.createOneShot(25L, VibrationEffect.DEFAULT_AMPLITUDE)
+            val effect = createTouchEffect(vibrator, fallback, VibrationEffect.EFFECT_CLICK)
+            vibrateEffect(context, effect, touchUsage())
         }
         try {
             view?.performHapticFeedback(
@@ -106,17 +148,14 @@ object HapticHelper {
     }
 
     /**
-     * Performs a tactile long-press pulse (60ms) when long-pressing an element.
+     * Performs a tactile long-press pulse when long-pressing an element.
      */
     fun performLongPress(context: Context, view: View? = null) {
         val vibrator = getVibrator(context)
         if (vibrator != null && vibrator.hasVibrator()) {
-            try {
-                val effect = VibrationEffect.createOneShot(60L, VibrationEffect.DEFAULT_AMPLITUDE)
-                vibrator.vibrate(effect)
-            } catch (e: Exception) {
-                Log.w(TAG, "Hardware long-press vibration failed: ${e.message}")
-            }
+            val fallback = VibrationEffect.createOneShot(60L, VibrationEffect.DEFAULT_AMPLITUDE)
+            val effect = createTouchEffect(vibrator, fallback, VibrationEffect.EFFECT_HEAVY_CLICK)
+            vibrateEffect(context, effect, touchUsage())
         }
         try {
             view?.performHapticFeedback(
@@ -127,19 +166,21 @@ object HapticHelper {
     }
 
     /**
-     * Performs a single medium confirmation pulse (60ms) when completing
+     * Performs a single medium confirmation pulse when completing
      * a mindful breath gate or cooldown waiting period.
      */
     fun performSuccessPulse(context: Context) {
         val vibrator = getVibrator(context) ?: return
         if (!vibrator.hasVibrator()) return
 
-        try {
-            val effect = VibrationEffect.createOneShot(60L, VibrationEffect.DEFAULT_AMPLITUDE)
-            vibrator.vibrate(effect)
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to vibrate success pulse: ${e.message}", e)
+        val fallback = VibrationEffect.createOneShot(60L, VibrationEffect.DEFAULT_AMPLITUDE)
+        val effect = createTouchEffect(vibrator, fallback, VibrationEffect.EFFECT_HEAVY_CLICK)
+        val usage = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            VibrationAttributes.USAGE_TOUCH
+        } else {
+            0
         }
+        vibrateEffect(context, effect, usage)
     }
 
     /**

@@ -82,6 +82,8 @@ class SettingsRepository(private val context: Context) {
             customIconsEnabled = prefs[KEY_CUSTOM_ICONS_ENABLED] ?: false,
             storySearchEnabled = prefs[KEY_STORY_SEARCH_ENABLED] ?: true,
             customBioFontsEnabled = prefs[KEY_CUSTOM_BIO_FONTS_ENABLED] ?: true,
+            dmExtendedFileUploadEnabled = prefs[KEY_DM_EXTENDED_FILE_UPLOAD_ENABLED] ?: true,
+            followTrackerEnabled = prefs[KEY_FOLLOW_TRACKER_ENABLED] ?: true,
 
             chatLockMode = prefs[KEY_CHAT_LOCK_MODE] ?: if (prefs[KEY_CHAT_LOCK_ALL] == true) "whole_dm" else "individual",
             chatLockAll = (prefs[KEY_CHAT_LOCK_MODE] ?: if (prefs[KEY_CHAT_LOCK_ALL] == true) "whole_dm" else "individual") == "whole_dm",
@@ -417,6 +419,8 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setStorySearchEnabled(enabled: Boolean) = setBoolean(KEY_STORY_SEARCH_ENABLED, enabled)
     suspend fun setCustomBioFontsEnabled(enabled: Boolean) = setBoolean(KEY_CUSTOM_BIO_FONTS_ENABLED, enabled)
+    suspend fun setDmExtendedFileUploadEnabled(enabled: Boolean) = setBoolean(KEY_DM_EXTENDED_FILE_UPLOAD_ENABLED, enabled)
+    suspend fun setFollowTrackerEnabled(enabled: Boolean) = setBoolean(KEY_FOLLOW_TRACKER_ENABLED, enabled)
 
     suspend fun setDmNotificationsEnabled(enabled: Boolean) = setBoolean(KEY_DM_NOTIFICATIONS_ENABLED, enabled)
     suspend fun setDmNotificationPreview(enabled: Boolean) = setBoolean(KEY_DM_NOTIFICATION_PREVIEW, enabled)
@@ -488,6 +492,8 @@ class SettingsRepository(private val context: Context) {
         val KEY_SHOW_SESSION_TIME_IN_BOTTOM_BAR = booleanPreferencesKey("show_session_time_in_bottom_bar")
         val KEY_STORY_SEARCH_ENABLED = booleanPreferencesKey("story_search_enabled")
         val KEY_CUSTOM_BIO_FONTS_ENABLED = booleanPreferencesKey("custom_bio_fonts_enabled")
+        val KEY_DM_EXTENDED_FILE_UPLOAD_ENABLED = booleanPreferencesKey("dm_extended_file_upload_enabled")
+        val KEY_FOLLOW_TRACKER_ENABLED = booleanPreferencesKey("follow_tracker_enabled")
 
         val KEY_GHOST_MODE_ENABLED = booleanPreferencesKey("ghost_mode_enabled")
         val KEY_GHOST_HIDE_STORY_SEEN = booleanPreferencesKey("ghost_hide_story_seen")

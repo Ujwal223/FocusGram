@@ -112,6 +112,117 @@ object MediaDownloadHelper {
         return "$prefix - Focusgram$slideSuffix.$extension"
     }
 
+    private val CUSTOM_FILE_EXTENSIONS = setOf(
+        "docx", "json", "csv", "md", "html", "htm", "pdf", "pptx", "xlsx",
+        "avi", "mov", "ogg", "ogv", "wmv", "mp3", "wav", "oga",
+        "odt", "ods", "odp", "gif", "bin", "cff", "otf", "ttf", "sfd",
+        "woff", "woff2", "epub", "pdb", "snb", "lrf", "mobi", "fb2",
+        "azw3", "cpp", "c", "test", "sql", "txt", "zip"
+    )
+
+    private val CUSTOM_MIME_FALLBACKS = mapOf(
+        "md" to "text/markdown",
+        "json" to "application/json",
+        "csv" to "text/csv",
+        "sql" to "application/sql",
+        "cpp" to "text/x-c++src",
+        "c" to "text/x-csrc",
+        "test" to "text/plain",
+        "epub" to "application/epub+zip",
+        "woff" to "font/woff",
+        "woff2" to "font/woff2",
+        "ttf" to "font/ttf",
+        "otf" to "font/otf",
+        "sfd" to "application/octet-stream",
+        "cff" to "application/octet-stream",
+        "pdb" to "application/octet-stream",
+        "snb" to "application/octet-stream",
+        "lrf" to "application/octet-stream",
+        "mobi" to "application/x-mobipocket-ebook",
+        "fb2" to "application/x-fictionbook+xml",
+        "azw3" to "application/vnd.amazon.ebook",
+        "bin" to "application/octet-stream"
+    )
+
+    /**
+     * Extracts a filename from Content-Disposition headers or falls back to the URL path.
+     */
+    fun extractFilenameFromHeaders(contentDisposition: String?, url: String): String {
+        if (!contentDisposition.isNullOrBlank()) {
+            val utf8Match = Regex("filename\\*=\\s*(?:UTF-8|utf-8)''([^;\\r\\n]+)").find(contentDisposition)
+            if (utf8Match != null) {
+                val decoded = try { Uri.decode(utf8Match.groupValues[1].trim().trim('"')) } catch (_: Exception) { "" }
+                if (decoded.isNotBlank()) return decoded
+            }
+            val plainMatch = Regex("filename=\"?([^\";\\r\\n]+)\"?").find(contentDisposition)
+            if (plainMatch != null) {
+                val name = plainMatch.groupValues[1].trim()
+                if (name.isNotBlank()) return name
+            }
+        }
+        val uri = try { Uri.parse(url) } catch (_: Exception) { null }
+        val seg = uri?.lastPathSegment?.trim().orEmpty()
+        return if (seg.isNotBlank() && seg.contains('.')) seg else "focusgram_attachment"
+    }
+
+    /**
+     * Detects non-post/reel attachments (documents, audio, fonts, e-books, code, archives)
+     * whose original filename and MIME type should be preserved instead of normalized to `.jpg`/`.mp4`.
+     */
+    fun isCustomDocumentDownload(url: String, filename: String = "", mimeType: String? = null): Boolean {
+        val lowerMime = mimeType?.lowercase()?.substringBefore(';')?.trim().orEmpty()
+        if (lowerMime.isNotBlank() && !lowerMime.startsWith("image/") && !lowerMime.startsWith("video/")) {
+            return true
+        }
+        val lowerFile = filename.lowercase().substringBefore('?').substringBefore('#')
+        val extFromFile = lowerFile.substringAfterLast('.', "")
+        if (extFromFile in CUSTOM_FILE_EXTENSIONS) return true
+
+        val lowerUrl = url.lowercase()
+        if (lowerUrl.startsWith("data:") && !lowerUrl.startsWith("data:image/") && !lowerUrl.startsWith("data:video/")) {
+            return true
+        }
+        if (lowerUrl.contains("fbsbx.com") || lowerUrl.contains("lookaside.")) return true
+        val pathExt = lowerUrl.substringBefore('?').substringBefore('#').substringAfterLast('.', "")
+        return pathExt in CUSTOM_FILE_EXTENSIONS
+    }
+
+    /**
+     * Sanitizes a custom attachment filename while keeping its original extension intact.
+     */
+    fun sanitizeCustomFilename(rawFilename: String, url: String, mimeType: String? = null): String {
+        val candidate = rawFilename.ifBlank { extractFilenameFromHeaders(null, url) }
+            .replace(Regex("[/\\\\:*?\"<>|\\r\\n]"), "_")
+            .trim()
+            .trim('.')
+        val dotIdx = candidate.lastIndexOf('.')
+        if (dotIdx > 0 && dotIdx < candidate.length - 1) {
+            val rawBase = candidate.substring(0, dotIdx).trim().ifBlank { "focusgram_file" }
+            val rawExt = candidate.substring(dotIdx + 1).replace(Regex("[^a-zA-Z0-9]"), "").take(12)
+            if (rawExt.isNotBlank()) {
+                return "${rawBase.take(96)}.$rawExt"
+            }
+        }
+        val cleanMime = mimeType?.lowercase()?.substringBefore(';')?.trim().orEmpty()
+        val extFromMime = android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(cleanMime)
+        val ext = extFromMime ?: CUSTOM_MIME_FALLBACKS.entries.firstOrNull { it.value == cleanMime }?.key
+        val base = candidate.ifBlank { "focusgram_file_${System.currentTimeMillis() % 100000}" }.take(96)
+        return if (!ext.isNullOrBlank()) "$base.$ext" else base
+    }
+
+    private fun resolveCustomMimeType(filename: String, explicitMimeType: String?): String {
+        val cleanExplicit = explicitMimeType?.lowercase()?.substringBefore(';')?.trim().orEmpty()
+        if (cleanExplicit.isNotBlank() && cleanExplicit != "application/octet-stream") {
+            return cleanExplicit
+        }
+        val ext = filename.substringAfterLast('.', "").lowercase()
+        if (ext.isNotBlank()) {
+            android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)?.let { return it }
+            CUSTOM_MIME_FALLBACKS[ext]?.let { return it }
+        }
+        return cleanExplicit.ifBlank { "application/octet-stream" }
+    }
+
     /**
      * Starts visual perimeter progress in the bottom nav bar while URL is resolving.
      * Starts at 0.05f without fake timer loops so visual pace reflects actual network download.
@@ -185,25 +296,38 @@ object MediaDownloadHelper {
         lastDownloadTimestamp = now
 
         try {
-            val isVideo = detectIsVideo(url, filename)
-            val targetFilename = formatTargetFilename(filename, isVideo)
+            val isCustomDoc = isCustomDocumentDownload(url, filename)
+            val isVideo = if (isCustomDoc) false else detectIsVideo(url, filename)
+            val targetFilename = if (isCustomDoc) {
+                sanitizeCustomFilename(filename, url)
+            } else {
+                formatTargetFilename(filename, isVideo)
+            }
+            val customMime = if (isCustomDoc) resolveCustomMimeType(targetFilename, null) else null
 
             progressJob?.cancel()
 
             if (url.startsWith("data:")) {
                 val commaIndex = url.indexOf(',')
                 if (commaIndex != -1) {
+                    val headerMeta = url.substring(5, commaIndex).substringBefore(';').trim().takeIf { it.contains('/') }
+                    val dataMime = customMime ?: headerMeta
+                    val finalDataName = if (isCustomDoc && !targetFilename.contains('.') && !dataMime.isNullOrBlank()) {
+                        sanitizeCustomFilename(targetFilename, url, dataMime)
+                    } else {
+                        targetFilename
+                    }
                     val base64Data = url.substring(commaIndex + 1)
                     val bytes = Base64.decode(base64Data, Base64.DEFAULT)
-                    saveBytesToDownloads(context, bytes, targetFilename, isVideo)
-                    Log.i(TAG, "Saved data URI to Downloads: $targetFilename")
+                    saveBytesToDownloads(context, bytes, finalDataName, isVideo, dataMime)
+                    Log.i(TAG, "Saved data URI to Downloads: $finalDataName")
 
                     progressJob = helperScope.launch {
-                        _downloadProgressFlow.value = DownloadProgressState(isDownloading = true, progress = 0.5f, filename = targetFilename)
+                        _downloadProgressFlow.value = DownloadProgressState(isDownloading = true, progress = 0.5f, filename = finalDataName)
                         delay(150L)
-                        _downloadProgressFlow.value = DownloadProgressState(isDownloading = false, progress = 1.0f, filename = targetFilename, isCompleted = true)
+                        _downloadProgressFlow.value = DownloadProgressState(isDownloading = false, progress = 1.0f, filename = finalDataName, isCompleted = true)
                         android.os.Handler(android.os.Looper.getMainLooper()).post {
-                            Toast.makeText(context, "Download complete", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, "Saved $finalDataName", Toast.LENGTH_SHORT).show()
                         }
                         delay(1200L)
                         _downloadProgressFlow.value = DownloadProgressState(isDownloading = false, progress = 0f, filename = "", isCompleted = false)
@@ -212,10 +336,9 @@ object MediaDownloadHelper {
                 }
             }
 
-            // For videos, direct in-process HTTP streaming bypasses DownloadManager service queue delays,
-            // reliably follows Instagram CDN tokens, streams perimeter progress, and saves directly via MediaStore
-            if (isVideo) {
-                downloadDirectHttp(context, url, targetFilename, isVideo = true)
+            // For videos and custom DM files, direct HTTP streaming reliably follows authenticated CDN redirects
+            if (isVideo || isCustomDoc) {
+                downloadDirectHttp(context, url, targetFilename, isVideo = isVideo, customMimeType = customMime)
                 return
             }
 
@@ -241,7 +364,7 @@ object MediaDownloadHelper {
                     return
                 }
 
-                Log.i(TAG, "Download enqueued for $targetFilename (id=$downloadId)")
+                Log.i(TAG, "Download enqueued (id=$downloadId)")
 
                 _downloadProgressFlow.value = DownloadProgressState(
                     isDownloading = true,
@@ -340,10 +463,76 @@ object MediaDownloadHelper {
         }
     }
 
-    private fun downloadDirectHttp(context: Context, url: String, targetFilename: String, isVideo: Boolean) {
+    /**
+     * Streams a downloadable attachment directly from a GeckoView [org.mozilla.geckoview.WebResponse]
+     * body (preserving browser cookies and exact filenames/extensions into Downloads).
+     */
+    fun downloadExternalResponse(
+        context: Context,
+        url: String,
+        filename: String,
+        mimeType: String? = null,
+        contentLength: Long = -1L,
+        bodyStream: java.io.InputStream? = null
+    ) {
+        if (bodyStream == null) {
+            download(context, url, filename)
+            return
+        }
+        val targetFilename = sanitizeCustomFilename(filename, url, mimeType)
+        val resolvedMime = resolveCustomMimeType(targetFilename, mimeType)
+        progressJob?.cancel()
+        progressJob = helperScope.launch {
+            try {
+                _downloadProgressFlow.value = DownloadProgressState(
+                    isDownloading = true,
+                    progress = 0.08f,
+                    filename = targetFilename
+                )
+                bodyStream.use { rawInput ->
+                    saveStreamToDownloads(
+                        context = context,
+                        input = rawInput,
+                        filename = targetFilename,
+                        isVideo = false,
+                        contentLength = contentLength,
+                        explicitMimeType = resolvedMime
+                    ) { prog ->
+                        _downloadProgressFlow.value = DownloadProgressState(
+                            isDownloading = true,
+                            progress = prog,
+                            filename = targetFilename
+                        )
+                    }
+                }
+                _downloadProgressFlow.value = DownloadProgressState(
+                    isDownloading = false,
+                    progress = 1.0f,
+                    filename = targetFilename,
+                    isCompleted = true
+                )
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    Toast.makeText(context, "Saved $targetFilename", Toast.LENGTH_SHORT).show()
+                }
+                delay(1200L)
+                _downloadProgressFlow.value = DownloadProgressState(isDownloading = false, progress = 0f)
+            } catch (e: Exception) {
+                Log.e(TAG, "External response download error: ${e.message}", e)
+                triggerDownloadFailure(context, "Download failed: ${e.message ?: "Stream error"}")
+            }
+        }
+    }
+
+    private fun downloadDirectHttp(
+        context: Context,
+        url: String,
+        targetFilename: String,
+        isVideo: Boolean,
+        customMimeType: String? = null
+    ) {
         helperScope.launch {
             try {
-                Log.i(TAG, "Starting direct HTTP download for $targetFilename")
+                Log.i(TAG, "Starting direct HTTP download")
                 _downloadProgressFlow.value = DownloadProgressState(
                     isDownloading = true,
                     progress = 0.08f,
@@ -380,13 +569,15 @@ object MediaDownloadHelper {
                 }
                 if (code in 200..299) {
                     val contentLength = connection.contentLengthLong
+                    val serverMime = customMimeType ?: connection.contentType?.substringBefore(';')?.trim()
                     connection.inputStream.use { rawInput ->
                         saveStreamToDownloads(
                             context = context,
                             input = rawInput,
                             filename = targetFilename,
                             isVideo = isVideo,
-                            contentLength = contentLength
+                            contentLength = contentLength,
+                            explicitMimeType = if (customMimeType != null) serverMime else null
                         ) { prog ->
                             _downloadProgressFlow.value = DownloadProgressState(
                                 isDownloading = true,
@@ -431,7 +622,7 @@ object MediaDownloadHelper {
                         }
                         val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager
                         manager?.enqueue(request)
-                        Log.i(TAG, "Fell back to DownloadManager for $targetFilename")
+                        Log.i(TAG, "Fell back to DownloadManager")
                         return@launch
                     } catch (dmEx: Exception) {
                         Log.w(TAG, "DownloadManager fallback failed: ${dmEx.message}")
@@ -448,25 +639,36 @@ object MediaDownloadHelper {
         filename: String,
         isVideo: Boolean,
         contentLength: Long,
+        explicitMimeType: String? = null,
         onProgress: ((Float) -> Unit)? = null
     ) {
         val bufferedInput = java.io.BufferedInputStream(input)
-        bufferedInput.mark(8)
-        val header = ByteArray(4)
-        val headerRead = bufferedInput.read(header, 0, 4)
-        bufferedInput.reset()
-
-        val isActuallyImage = headerRead >= 3 && (
-            (header[0] == 0xFF.toByte() && header[1] == 0xD8.toByte() && header[2] == 0xFF.toByte()) ||
-            (headerRead >= 4 && header[0] == 0x89.toByte() && header[1] == 0x50.toByte() && header[2] == 0x4E.toByte() && header[3] == 0x47.toByte())
-        )
-        val resolvedIsVideo = if (isActuallyImage) false else isVideo
-        val resolvedFilename = if (isActuallyImage && filename.endsWith(".mp4", ignoreCase = true)) {
-            filename.substringBeforeLast('.') + ".jpg"
+        val isCustomDoc = explicitMimeType != null
+        val resolvedIsVideo: Boolean
+        val resolvedFilename: String
+        val mimeType: String
+        if (isCustomDoc) {
+            resolvedIsVideo = false
+            resolvedFilename = filename
+            mimeType = explicitMimeType ?: "application/octet-stream"
         } else {
-            filename
+            bufferedInput.mark(8)
+            val header = ByteArray(4)
+            val headerRead = bufferedInput.read(header, 0, 4)
+            bufferedInput.reset()
+
+            val isActuallyImage = headerRead >= 3 && (
+                (header[0] == 0xFF.toByte() && header[1] == 0xD8.toByte() && header[2] == 0xFF.toByte()) ||
+                (headerRead >= 4 && header[0] == 0x89.toByte() && header[1] == 0x50.toByte() && header[2] == 0x4E.toByte() && header[3] == 0x47.toByte())
+            )
+            resolvedIsVideo = if (isActuallyImage) false else isVideo
+            resolvedFilename = if (isActuallyImage && filename.endsWith(".mp4", ignoreCase = true)) {
+                filename.substringBeforeLast('.') + ".jpg"
+            } else {
+                filename
+            }
+            mimeType = if (resolvedIsVideo) "video/mp4" else "image/jpeg"
         }
-        val mimeType = if (resolvedIsVideo) "video/mp4" else "image/jpeg"
 
         var finalItemUri: Uri? = null
         val outputStream: java.io.OutputStream? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -537,13 +739,20 @@ object MediaDownloadHelper {
         }
     }
 
-    private fun saveBytesToDownloads(context: Context, bytes: ByteArray, filename: String, isVideo: Boolean) {
+    private fun saveBytesToDownloads(
+        context: Context,
+        bytes: ByteArray,
+        filename: String,
+        isVideo: Boolean,
+        explicitMimeType: String? = null
+    ) {
         saveStreamToDownloads(
             context = context,
             input = java.io.ByteArrayInputStream(bytes),
             filename = filename,
             isVideo = isVideo,
-            contentLength = bytes.size.toLong()
+            contentLength = bytes.size.toLong(),
+            explicitMimeType = explicitMimeType
         )
     }
 }

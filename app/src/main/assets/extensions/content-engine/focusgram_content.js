@@ -10,6 +10,16 @@
     // Only execute in the top-level browsing context
     if (window !== window.top) return;
 
+    const _rawConsole = window.console;
+    const isDebugLogsEnabled = () => window.__FG_DEBUG__ === true;
+    const console = {
+        log: function () { if (isDebugLogsEnabled() && _rawConsole && _rawConsole.log) _rawConsole.log.apply(_rawConsole, arguments); },
+        debug: function () { if (isDebugLogsEnabled() && _rawConsole && _rawConsole.debug) _rawConsole.debug.apply(_rawConsole, arguments); },
+        info: function () { if (isDebugLogsEnabled() && _rawConsole && _rawConsole.info) _rawConsole.info.apply(_rawConsole, arguments); },
+        warn: function () { if (_rawConsole && _rawConsole.warn) _rawConsole.warn.apply(_rawConsole, arguments); },
+        error: function () { if (_rawConsole && _rawConsole.error) _rawConsole.error.apply(_rawConsole, arguments); }
+    };
+
     // If running in the headless background direct message session, bail out immediately.
     // The background session only monitors incoming DMs via dm_watcher.js and must never
     // inject foreground UI bars, report URL changes, trigger theme changes, or hijack ports.
@@ -636,6 +646,8 @@
         videoDownloadEnabled: false,
         storySearchEnabled: true,
         customBioFontsEnabled: true,
+        followTrackerEnabled: true,
+        dmExtendedFileUploadEnabled: true,
         ghostModeEnabled: false,
         ghostHideStorySeen: true,
         ghostHideDirectSeen: true,
@@ -2665,11 +2677,10 @@
 
         if (currentSettings.hideNotesTray) {
             css += `
-                div.x1c4vz4f:has(div[role="presentation"][data-interactable] ul),
-                div.x1c4vz4f:has(ul),
-                div[role="presentation"][data-interactable]:has(ul),
-                div:has(> div > div > ul:has(li .xsnw5ke)),
-                div[data-fg-notes-tray="true"] {
+                html[data-fg-direct][data-fg-direct-inbox] ul:has(li .xsnw5ke),
+                html[data-fg-direct][data-fg-direct-inbox] div[role="presentation"][data-interactable]:has(ul),
+                html[data-fg-direct][data-fg-direct-inbox] div:has(> div > div > ul:has(li .xsnw5ke)),
+                html[data-fg-direct][data-fg-direct-inbox] div[data-fg-notes-tray="true"] {
                     display: none !important;
                     visibility: hidden !important;
                     height: 0 !important;
@@ -3440,18 +3451,48 @@
         }
     }, true);
 
+    function isDirectInboxPath(path) {
+        const p = (path || '').toLowerCase();
+        return p === '/direct' || p === '/direct/' || p === '/direct/inbox' || p.startsWith('/direct/inbox/');
+    }
+
+    function isSafeNotesTrayContainer(el) {
+        if (!el || el === document.body || el === document.documentElement) return false;
+        if (/^(MAIN|NAV|HEADER|ARTICLE|FORM)$/.test(el.tagName) || el.id === 'react-root') return false;
+        if (/^(main|grid|feed|tablist|banner|navigation)$/.test(el.getAttribute('role') || '')) return false;
+        if (el.closest('[role="dialog"], [aria-modal="true"], article, form, [role="tablist"]')) return false;
+        if (el.querySelector('main, nav, header, [role="navigation"], [role="dialog"], article, form, [role="textbox"], textarea, input, [role="tablist"], a[href*="/direct/t/"], [role="row"], [role="grid"]')) return false;
+        const rect = el.getBoundingClientRect();
+        return !rect || rect.height <= 260;
+    }
+
+    function restoreNotesTrayElement(el) {
+        if (!el) return;
+        el.removeAttribute('data-fg-notes-tray');
+        ['display', 'visibility', 'height', 'min-height', 'max-height', 'overflow', 'margin', 'padding'].forEach(k => el.style.removeProperty(k));
+    }
+
+    function restoreNotesTray() {
+        document.querySelectorAll('[data-fg-notes-tray="true"]').forEach(restoreNotesTrayElement);
+    }
+
     function cleanNotesTray() {
-        if (!currentSettings.hideNotesTray) return;
         try {
-            const notesCandidates = document.querySelectorAll('.xsnw5ke, div[role="presentation"][data-interactable] ul, .x1c4vz4f ul');
-            for (let i = 0; i < notesCandidates.length; i++) {
-                const el = notesCandidates[i];
-                const topTray = el.closest('.x1c4vz4f') || el.closest('[role="presentation"][data-interactable]') || el.closest('ul');
-                if (topTray) {
-                    topTray.setAttribute('data-fg-notes-tray', 'true');
-                    topTray.style.setProperty('display', 'none', 'important');
-                    topTray.style.setProperty('visibility', 'hidden', 'important');
-                    topTray.style.setProperty('height', '0px', 'important');
+            const path = (window.location.pathname || '').toLowerCase();
+            const inbox = isDirectInboxPath(path);
+            document.documentElement.toggleAttribute('data-fg-direct', path.startsWith('/direct'));
+            document.documentElement.toggleAttribute('data-fg-direct-inbox', inbox);
+            if (!currentSettings.hideNotesTray || !inbox) { restoreNotesTray(); return; }
+            document.querySelectorAll('[data-fg-notes-tray="true"]').forEach(el => {
+                if (!isSafeNotesTrayContainer(el)) restoreNotesTrayElement(el);
+            });
+            const candidates = document.querySelectorAll('.xsnw5ke, [data-testid*="note" i], div[role="presentation"][data-interactable] ul');
+            for (const seed of candidates) {
+                const container = seed.closest('div[role="presentation"][data-interactable]') || seed.closest('ul');
+                if (!isSafeNotesTrayContainer(container) || !container.querySelector('img, .xsnw5ke, [data-testid*="note" i]')) continue;
+                container.setAttribute('data-fg-notes-tray', 'true');
+                for (const [key, value] of Object.entries({display:'none', visibility:'hidden', height:'0px', minHeight:'0px', maxHeight:'0px', overflow:'hidden', margin:'0px', padding:'0px'})) {
+                    container.style.setProperty(key.replace(/[A-Z]/g, m => '-' + m.toLowerCase()), value, 'important');
                 }
             }
         } catch (_) {}
@@ -5346,6 +5387,8 @@
             return;
         } else if (msg.action === 'updateSettings' && msg.settings) {
             Object.assign(currentSettings, msg.settings);
+            window.__FG_DEBUG__ = currentSettings.debugLogs === true;
+            try { if (window.wrappedJSObject) window.wrappedJSObject.__FG_DEBUG__ = window.__FG_DEBUG__; } catch (_) {}
             if (msg.settings.unblurMode) {
                 mode = msg.settings.unblurMode;
             }
@@ -5374,6 +5417,579 @@
             updateGuardrailsCSS();
             syncGhostSettings();
             syncChatLockSettings(msg.settings);
+            return;
+        } else if (msg.action === 'followListCaptured') {
+            handleFollowListBatch(msg);
+            return;
+        } else if (msg.action === 'followTrackerReset') {
+            const DM_EXTENDED_FILE_ACCEPT =
+        '.docx,.json,.csv,.md,.html,.htm,.pdf,.pptx,.xlsx,.avi,.mov,.mp4,.ogg,.ogv,.wmv,.webm,' +
+        '.mp3,.wav,.oga,.odt,.ods,.odp,.gif,.bin,.cff,.otf,.ttf,.sfd,.woff,.woff2,' +
+        '.epub,.pdb,.snb,.lrf,.mobi,.fb2,.azw3,.cpp,.c,.test,.sql,.txt,' +
+        'image/*,video/*,audio/*,application/*,text/*,*/*';
+
+    function isDmThreadPath(path) {
+        const p = (path || window.location.pathname || '').toLowerCase();
+        return p.startsWith('/direct/t/') || p.startsWith('/direct/threads/');
+    }
+
+    function createPaperclipSvg() {
+        const svgNs = 'http://www.w3.org/2000/svg';
+        const svg = document.createElementNS(svgNs, 'svg');
+        svg.setAttribute('viewBox', '0 0 24 24');
+        svg.setAttribute('fill', 'none');
+        svg.setAttribute('stroke', 'currentColor');
+        svg.setAttribute('stroke-width', '2');
+        svg.setAttribute('stroke-linecap', 'round');
+        svg.setAttribute('stroke-linejoin', 'round');
+        const p = document.createElementNS(svgNs, 'path');
+        p.setAttribute('d', 'M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48');
+        svg.appendChild(p);
+        return svg;
+    }
+
+    function patchDmFileInputElement(input) {
+        if (!input || input.tagName !== 'INPUT' || input.type !== 'file') return;
+        if (input.id !== 'fg-dm-hidden-file-input') return;
+        if (currentSettings.dmExtendedFileUploadEnabled !== false &&
+            (window.location.pathname || '').toLowerCase().startsWith('/direct')) {
+            // Pass "*/*" on the bridge input so GeckoView always routes it directly to SAF ACTION_OPEN_DOCUMENT("*/*").
+            if (input.getAttribute('accept') !== '*/*') {
+                input.setAttribute('accept', '*/*');
+            }
+            input.dataset.fgDmExtendedAccept = '1';
+        }
+    }
+
+    function cleanupDmAttachmentComposerUi() {
+        const existingBtn = document.getElementById('fg-dm-attach-btn');
+        if (existingBtn) existingBtn.remove();
+        document.querySelectorAll('[data-fg-dm-file-dl]').forEach((el) => el.remove());
+        document.querySelectorAll('[data-fg-dm-dl-bound]').forEach((el) => {
+            delete el.dataset.fgDmDlBound;
+        });
+        document.querySelectorAll('[data-fg-dm-composer]').forEach((el) => {
+            delete el.dataset.fgDmComposer;
+        });
+        if (currentSettings.dmExtendedFileUploadEnabled === false) {
+            document.querySelectorAll('input[type="file"][data-fg-dm-extended-accept="1"]').forEach((input) => {
+                const orig = input.dataset.fgOrigAccept || '';
+                if (orig) input.setAttribute('accept', orig);
+                else input.removeAttribute('accept');
+                delete input.dataset.fgDmExtendedAccept;
+            });
+        }
+    }
+
+    const DM_DOWNLOADABLE_EXT_RE = /\.(docx?|json|csv|md|html?|pdf|pptx?|xlsx?|avi|mov|mp4|og[gva]|wmv|webm|mp3|wav|odt|ods|odp|gif|bin|cff|otf|ttf|sfd|woff2?|epub|pdb|snb|lrf|mobi|fb2|azw3|cpp|c|test|sql|txt|zip)(?:[?#].*)?$/i;
+
+    function createDmDownloadSvg() {
+        const svgNs = 'http://www.w3.org/2000/svg';
+        const svg = document.createElementNS(svgNs, 'svg');
+        svg.setAttribute('viewBox', '0 0 24 24');
+        svg.setAttribute('fill', 'none');
+        svg.setAttribute('stroke', 'currentColor');
+        svg.setAttribute('stroke-width', '2.2');
+        svg.setAttribute('stroke-linecap', 'round');
+        svg.setAttribute('stroke-linejoin', 'round');
+        const p1 = document.createElementNS(svgNs, 'path');
+        p1.setAttribute('d', 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4');
+        const p2 = document.createElementNS(svgNs, 'polyline');
+        p2.setAttribute('points', '7 10 12 15 17 10');
+        const p3 = document.createElementNS(svgNs, 'line');
+        p3.setAttribute('x1', '12');
+        p3.setAttribute('y1', '15');
+        p3.setAttribute('x2', '12');
+        p3.setAttribute('y2', '3');
+        svg.appendChild(p1);
+        svg.appendChild(p2);
+        svg.appendChild(p3);
+        return svg;
+    }
+
+    function sendDmDownloadToNative(url, filename) {
+        try {
+            if (typeof browser !== 'undefined' && browser.runtime && browser.runtime.sendMessage) {
+                browser.runtime.sendMessage({
+                    action: 'downloadMedia',
+                    url: url || '',
+                    filename: filename || ''
+                });
+                return true;
+            }
+        } catch (_) {}
+        return false;
+    }
+
+    function extractFilenameFromDisposition(disposition) {
+        if (!disposition) return '';
+        const utf8 = disposition.match(/filename\*=\s*(?:UTF-8|utf-8)''([^;\r\n]+)/i);
+        if (utf8 && utf8[1]) {
+            try { return decodeURIComponent(utf8[1].trim().replace(/^["']|["']$/g, '')); } catch (_) {}
+        }
+        const plain = disposition.match(/filename="?([^";\r\n]+)"?/i);
+        return (plain && plain[1]) ? plain[1].trim() : '';
+    }
+
+    async function downloadDmAttachment(rawUrl, suggestedName) {
+        if (!rawUrl) return;
+        let filename = (suggestedName || '').trim();
+        if (!filename) {
+            try {
+                const seg = (new URL(rawUrl, window.location.origin).pathname.split('/').pop() || '').trim();
+                if (seg && seg.includes('.')) filename = decodeURIComponent(seg);
+            } catch (_) {}
+        }
+        if (!filename) filename = 'focusgram_dm_file';
+
+        // Handle data: URIs immediately
+        if (rawUrl.startsWith('data:')) {
+            sendDmDownloadToNative(rawUrl, filename);
+            return;
+        }
+
+        // Try authenticated fetch (carries GeckoView cookies/CORS) -> stream data URI for <=20MB files
+        try {
+            const resp = await fetch(rawUrl, { credentials: 'include' });
+            if (resp && resp.ok) {
+                const cdName = extractFilenameFromDisposition(resp.headers.get('content-disposition'));
+                if (cdName) filename = cdName;
+                const blob = await resp.blob();
+                if (blob && blob.size > 0 && blob.size <= 20 * 1024 * 1024) {
+                    const dataUrl = await new Promise((resolve, reject) => {
+                        const reader = new FileReader();
+                        reader.onload = () => resolve(reader.result);
+                        reader.onerror = () => reject(new Error('FileReader failed'));
+                        reader.readAsDataURL(blob);
+                    });
+                    if (typeof dataUrl === 'string' && sendDmDownloadToNative(dataUrl, filename)) {
+                        return;
+                    }
+                }
+            }
+        } catch (_) {}
+
+        // For >20MB or cross-origin redirects (e.g. lookaside.fbsbx.com), trigger GeckoView navigation -> onExternalResponse
+        if (/^https?:/i.test(rawUrl)) {
+            window.location.assign(rawUrl);
+        } else {
+            sendDmDownloadToNative(rawUrl, filename);
+        }
+    }
+
+    const DM_SIZE_EXT_BADGE_RE = /\b\d+(?:\.\d+)?\s*(?:bytes?|B|KB|MB|GB)\s*[·•|-]\s*([a-z0-9]{1,8})\b/i;
+
+    function getDmBubbleTextForLink(el) {
+        const directText = (el.textContent || '').trim();
+        let bestCardText = '';
+        let cur = el.parentElement;
+        for (let depth = 0; cur && depth < 6; depth++) {
+            if (cur === document.body || cur.tagName === 'MAIN') break;
+            const t = (cur.textContent || '').trim();
+            if (t && t.length <= 600) {
+                bestCardText = t;
+                if (DM_SIZE_EXT_BADGE_RE.test(t) || cur.getAttribute('role') === 'row' || cur.getAttribute('role') === 'listitem') {
+                    break;
+                }
+            }
+            cur = cur.parentElement;
+        }
+        return (directText + '\n' + bestCardText).trim();
+    }
+
+    function inferDmAttachmentFilename(el, url) {
+        const dlAttr = (el.getAttribute && el.getAttribute('download')) || '';
+        if (dlAttr && dlAttr.includes('.')) return dlAttr.trim();
+        const combinedText = getDmBubbleTextForLink(el);
+        const textMatch = combinedText.match(/([^\s/\\]+\.[a-z0-9]{1,8})\b/i);
+        if (textMatch && DM_DOWNLOADABLE_EXT_RE.test(textMatch[1])) {
+            return textMatch[1];
+        }
+        const badgeMatch = combinedText.match(DM_SIZE_EXT_BADGE_RE);
+        if (badgeMatch && badgeMatch[1]) {
+            const firstLine = combinedText.split('\n')[0].replace(/\.{3,}$/, '').replace(/[^a-zA-Z0-9._ -]/g, '_').trim().slice(0, 72);
+            return (firstLine || 'focusgram_dm_file') + '.' + badgeMatch[1].toLowerCase();
+        }
+        try {
+            const u = new URL(url, window.location.origin);
+            const seg = (u.pathname.split('/').pop() || '').trim();
+            if (seg && seg.includes('.')) return decodeURIComponent(seg);
+        } catch (_) {}
+        if (el.tagName === 'AUDIO') return 'dm_audio_' + (Date.now() % 100000) + '.mp3';
+        if (el.tagName === 'VIDEO') return 'dm_video_' + (Date.now() % 100000) + '.mp4';
+        return 'focusgram_dm_file';
+    }
+
+    function markDmFileCardWrapper(el) {
+        try {
+            let cur = el.parentElement;
+            for (let depth = 0; cur && depth < 6; depth++) {
+                if (cur === document.body || cur.tagName === 'MAIN' || cur.getAttribute('role') === 'row' || cur.getAttribute('role') === 'listitem') {
+                    break;
+                }
+                const txt = (cur.textContent || '').trim();
+                if (txt.length > 0 && txt.length < 500) {
+                    cur.dataset.fgDmFileCard = '1';
+                }
+                cur = cur.parentElement;
+            }
+        } catch (_) {}
+    }
+
+    function enhanceDmFileAttachments() {
+        if (!isDmThreadPath()) return;
+        const container = document.querySelector('main') || document.body;
+        if (!container) return;
+
+        const linkCandidates = container.querySelectorAll('a[href], audio[src], video[src]');
+        for (let i = 0; i < linkCandidates.length; i++) {
+            const el = linkCandidates[i];
+            if (el.dataset.fgDmDlBound === '1') continue;
+            if (el.closest('[data-fg-dm-composer], [role="dialog"], nav')) continue;
+
+            let url = '';
+            if (el.tagName === 'A') {
+                url = el.getAttribute('href') || '';
+                if (!url || url.startsWith('#') || url.startsWith('javascript:')) continue;
+                const lower = url.toLowerCase();
+                if (lower.includes('/direct/') || lower.includes('/reel/') || lower.includes('/p/')) continue;
+                const combinedText = getDmBubbleTextForLink(el);
+                const hasFileSizeBadge = DM_SIZE_EXT_BADGE_RE.test(combinedText);
+                const isExplicitFileLink =
+                    el.hasAttribute('download') ||
+                    lower.includes('fbsbx.com') ||
+                    lower.includes('lookaside') ||
+                    lower.startsWith('blob:') ||
+                    hasFileSizeBadge ||
+                    DM_DOWNLOADABLE_EXT_RE.test(lower) ||
+                    DM_DOWNLOADABLE_EXT_RE.test(combinedText);
+                if (!isExplicitFileLink) continue;
+            } else {
+                url = el.currentSrc || el.getAttribute('src') || '';
+                if (!url) continue;
+                if (!el.closest('[role="row"], [role="listitem"]')) continue;
+            }
+
+            el.dataset.fgDmDlBound = '1';
+            markDmFileCardWrapper(el);
+            const dlBtn = document.createElement('button');
+            dlBtn.type = 'button';
+            dlBtn.dataset.fgDmFileDl = '1';
+            dlBtn.setAttribute('aria-label', 'Download DM attachment');
+            dlBtn.setAttribute('title', 'Download file');
+            dlBtn.appendChild(createDmDownloadSvg());
+            dlBtn.addEventListener('click', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                const freshUrl = (el.tagName === 'A')
+                    ? (el.href || el.getAttribute('href') || url)
+                    : (el.currentSrc || el.getAttribute('src') || url);
+                downloadDmAttachment(freshUrl, inferDmAttachmentFilename(el, freshUrl));
+            });
+
+            if (el.parentElement) {
+                el.parentElement.insertBefore(dlBtn, el.nextSibling);
+            }
+        }
+
+        // Also wrap non-anchor DM file cards (e.g. "11.1 MB · pdf") so long filenames wrap within viewport.
+        const cardButtons = container.querySelectorAll('[role="row"] [role="button"], [role="listitem"] [role="button"]');
+        for (let i = 0; i < cardButtons.length; i++) {
+            const cardBtn = cardButtons[i];
+            if (cardBtn.closest('[data-fg-dm-composer], [role="dialog"], nav')) continue;
+            const txt = (cardBtn.textContent || '').trim();
+            if (txt && (DM_SIZE_EXT_BADGE_RE.test(txt) || DM_DOWNLOADABLE_EXT_RE.test(txt))) {
+                markDmFileCardWrapper(cardBtn);
+            }
+        }
+    }
+
+    function findDmComposerBar() {
+        const inputs = document.querySelectorAll('main [role="textbox"], main textarea, [role="textbox"], textarea');
+        for (let i = 0; i < inputs.length; i++) {
+            const box = inputs[i];
+            if (!box || box.closest('[role="dialog"], [aria-modal="true"]')) continue;
+            const boxRect = box.getBoundingClientRect();
+            if (boxRect.width < 40 || boxRect.height < 12) continue;
+
+            let cur = box.parentElement;
+            for (let depth = 0; cur && depth < 8; depth++) {
+                if (cur === document.body || cur.tagName === 'MAIN') break;
+                const r = cur.getBoundingClientRect();
+                const hasControls = cur.querySelector('button, [role="button"], input[type="file"]');
+                if (hasControls && r.width >= 180 && r.height >= 28 && r.height <= 190) {
+                    return { composer: cur, textbox: box };
+                }
+                cur = cur.parentElement;
+            }
+        }
+        return null;
+    }
+
+    function triggerDmExtendedFilePicker(composer) {
+        // Trigger FocusGram's detached hidden file input in MAIN world so selected files
+        // are injected into Instagram via synthetic DataTransfer drag-and-drop.
+        try {
+            document.dispatchEvent(new CustomEvent('focusgram:trigger-dm-file-picker'));
+            if (document.getElementById('fg-dm-hidden-file-input')) {
+                return;
+            }
+        } catch (_) {}
+
+        const scope = (composer && composer.closest('form')) || composer;
+        let fileInput = scope ? scope.querySelector('input[type="file"]') : null;
+        if (!fileInput) {
+            const candidates = document.querySelectorAll('main input[type="file"], input[type="file"]');
+            for (let i = 0; i < candidates.length; i++) {
+                const candidate = candidates[i];
+                if (!candidate.closest('[role="dialog"]') && !candidate.closest('[data-pagelet*="story"]')) {
+                    fileInput = candidate;
+                    break;
+                }
+            }
+        }
+
+        if (fileInput) {
+            patchDmFileInputElement(fileInput);
+            fileInput.click();
+        }
+    }
+
+    function dispatchDmFilesViaWrappedJsObject(rawFiles) {
+        try {
+            const rawWin = window.wrappedJSObject;
+            if (!rawWin || !rawFiles || !rawFiles.length) return;
+            console.warn('[FocusGram DM-CS] wrappedJSObject dispatcher invoked, files=' + rawFiles.length);
+            if (typeof rawWin.__fgDispatchDmDropFiles === 'function') {
+                rawWin.__fgDispatchDmDropFiles(rawFiles);
+                return;
+            }
+            // CSP-immune fallback using GeckoView's Xray wrappedJSObject + cloneInto APIs.
+            const rawDoc = document.wrappedJSObject || document;
+            const fileArr = Array.from(rawFiles);
+            const dt = new rawWin.DataTransfer();
+            for (let i = 0; i < fileArr.length; i++) {
+                try { dt.items.add(fileArr[i]); } catch (_) {}
+            }
+            const filesList = (dt.files && dt.files.length > 0) ? dt.files : cloneInto(fileArr, rawWin);
+
+            const nodes = rawDoc.querySelectorAll('div, section, main');
+            const matches = [];
+            for (let i = 0; i < nodes.length; i++) {
+                const el = nodes[i];
+                if (!el || !el.closest) continue;
+                if (el.closest('[role="textbox"], [contenteditable="true"]')) continue;
+                const keys = Object.keys(el);
+                let foundProps = null;
+                let fiber = null;
+                for (let k = 0; k < keys.length; k++) {
+                    if (keys[k].startsWith('__reactProps$')) {
+                        const p = el[keys[k]];
+                        if (p && typeof p.onDrop === 'function') {
+                            foundProps = p;
+                            break;
+                        }
+                    } else if (keys[k].startsWith('__reactFiber$')) {
+                        fiber = el[keys[k]];
+                    }
+                }
+                if (!foundProps && fiber) {
+                    let curFiber = fiber;
+                    for (let step = 0; curFiber && step < 4; step++) {
+                        const mp = curFiber.memoizedProps;
+                        if (mp && typeof mp.onDrop === 'function') {
+                            foundProps = mp;
+                            break;
+                        }
+                        curFiber = curFiber.return;
+                    }
+                }
+                if (foundProps) {
+                    let depth = 0;
+                    let c = el;
+                    while (c && c.parentElement) { depth++; c = c.parentElement; }
+                    matches.push({ el: el, props: foundProps, depth: depth });
+                }
+            }
+            matches.sort(function(a, b) { return b.depth - a.depth; });
+            console.warn('[FocusGram DM-CS] wrappedJSObject found ' + matches.length + ' onDrop candidate(s)');
+
+            if (matches.length > 0 && typeof cloneInto === 'function' && typeof exportFunction === 'function') {
+                const typesArr = cloneInto(['Files'], rawWin);
+                const itemsArr = cloneInto(fileArr.map(function(f) {
+                    return { kind: 'file', type: f.type || 'application/octet-stream' };
+                }), rawWin);
+                for (let idx = 0; idx < fileArr.length; idx++) {
+                    (function(fileRef, itemProxy) {
+                        itemProxy.getAsFile = exportFunction(function() { return fileRef; }, rawWin);
+                    })(fileArr[idx], itemsArr[idx]);
+                }
+                const specDt = cloneInto({
+                    dropEffect: 'copy',
+                    effectAllowed: 'all',
+                    types: typesArr
+                }, rawWin);
+                specDt.files = filesList;
+                specDt.items = itemsArr;
+                specDt.getData = exportFunction(function() { return ''; }, rawWin);
+                specDt.setData = exportFunction(function() {}, rawWin);
+                specDt.clearData = exportFunction(function() {}, rawWin);
+
+                const targetInfo = matches[0];
+                const makeSyn = function(typeName) {
+                    const syn = cloneInto({
+                        type: typeName,
+                        bubbles: true,
+                        cancelable: true,
+                        defaultPrevented: false,
+                        detail: 0,
+                        button: 0,
+                        buttons: 0
+                    }, rawWin);
+                    syn.target = targetInfo.el;
+                    syn.currentTarget = targetInfo.el;
+                    syn.dataTransfer = specDt;
+                    syn.preventDefault = exportFunction(function() {}, rawWin);
+                    syn.stopPropagation = exportFunction(function() {}, rawWin);
+                    syn.persist = exportFunction(function() {}, rawWin);
+                    syn.isDefaultPrevented = exportFunction(function() { return false; }, rawWin);
+                    syn.isPropagationStopped = exportFunction(function() { return false; }, rawWin);
+                    syn.getModifierState = exportFunction(function() { return false; }, rawWin);
+                    return syn;
+                };
+                if (typeof targetInfo.props.onDragEnter === 'function') targetInfo.props.onDragEnter(makeSyn('dragenter'));
+                if (typeof targetInfo.props.onDragOver === 'function') targetInfo.props.onDragOver(makeSyn('dragover'));
+                targetInfo.props.onDrop(makeSyn('drop'));
+                console.warn('[FocusGram DM-CS] wrappedJSObject invoked onDrop cleanly');
+                return;
+            }
+
+            // Final DOM input fallback if no React onDrop candidate existed
+            const igInput = rawDoc.querySelector('main input[type="file"]:not(#fg-dm-hidden-file-input), form input[type="file"]:not(#fg-dm-hidden-file-input), input[type="file"]:not(#fg-dm-hidden-file-input)');
+            if (igInput && dt.files && dt.files.length > 0) {
+                igInput.files = dt.files;
+                igInput.dispatchEvent(new rawWin.Event('change', cloneInto({ bubbles: true }, rawWin)));
+                console.warn('[FocusGram DM-CS] wrappedJSObject mirrored files to composer input[type="file"]');
+            }
+        } catch (err) {
+            console.warn('[FocusGram DM-CS] wrappedJSObject drop threw:', err && err.message);
+        }
+    }
+
+    function ensureExtensionDmHiddenInput() {
+        let hiddenInput = document.getElementById('fg-dm-hidden-file-input');
+        if (!hiddenInput) {
+            hiddenInput = document.createElement('input');
+            hiddenInput.id = 'fg-dm-hidden-file-input';
+            hiddenInput.type = 'file';
+            hiddenInput.multiple = true;
+            hiddenInput.setAttribute('accept', '*/*');
+            hiddenInput.style.cssText = 'position:fixed!important;left:0!important;top:0!important;width:1px!important;height:1px!important;opacity:0.01!important;pointer-events:none!important;z-index:-1!important;';
+            const host = document.body || document.documentElement;
+            if (host) host.appendChild(hiddenInput);
+        } else if (hiddenInput.getAttribute('accept') !== '*/*') {
+            hiddenInput.setAttribute('accept', '*/*');
+        }
+        if (hiddenInput.dataset.fgWrappedFallbackBound !== '1') {
+            hiddenInput.dataset.fgWrappedFallbackBound = '1';
+            // CSP-immune backup if neither dm_drop_bridge.js nor native_feel.js handled the selection.
+            hiddenInput.addEventListener('change', function() {
+                console.warn('[FocusGram DM-CS] hiddenInput change listener fired, handled=' + hiddenInput.dataset.fgHandledChange);
+                setTimeout(function() {
+                    if (hiddenInput.dataset.fgHandledChange === '1') return;
+                    const rawInput = hiddenInput.wrappedJSObject || hiddenInput;
+                    const files = rawInput.files ? Array.from(rawInput.files) : [];
+                    hiddenInput.dataset.fgHandledChange = '1';
+                    if (files.length > 0) {
+                        dispatchDmFilesViaWrappedJsObject(files);
+                    }
+                    setTimeout(function() {
+                        try { hiddenInput.value = ''; } catch (_) {}
+                        try { delete hiddenInput.dataset.fgHandledChange; } catch (_) {}
+                    }, 250);
+                }, 0);
+            });
+        }
+        return hiddenInput;
+    }
+
+    function syncDmAttachmentComposerUi() {
+        try {
+            if (!isDmThreadPath()) {
+                cleanupDmAttachmentComposerUi();
+                return;
+            }
+
+            enhanceDmFileAttachments();
+
+            if (currentSettings.dmExtendedFileUploadEnabled === false) {
+                const existingBtn = document.getElementById('fg-dm-attach-btn');
+                if (existingBtn) existingBtn.remove();
+                return;
+            }
+
+            ensureDmDropBridgeInjected();
+            ensureExtensionDmHiddenInput();
+
+            const found = findDmComposerBar();
+            if (!found) return;
+            const { composer, textbox } = found;
+            composer.dataset.fgDmComposer = '1';
+
+            const existingBtn = document.getElementById('fg-dm-attach-btn');
+            if (existingBtn && composer.contains(existingBtn)) return;
+            if (existingBtn) existingBtn.remove();
+
+            // Use a native <label for="fg-dm-hidden-file-input"> so GeckoView opens the
+            // system file picker reliably without relying on synthetic JS .click() activation.
+            const btn = document.createElement('label');
+            btn.id = 'fg-dm-attach-btn';
+            btn.setAttribute('for', 'fg-dm-hidden-file-input');
+            btn.setAttribute('role', 'button');
+            btn.setAttribute('tabindex', '0');
+            btn.dataset.fgDmAttachBtn = '1';
+            btn.setAttribute('aria-label', 'Attach document or file');
+            btn.setAttribute('title', 'Attach file (PDF, DOCX, audio, code, media & more)');
+            btn.appendChild(createPaperclipSvg());
+
+            const actionBtns = composer.querySelectorAll('button, [role="button"]');
+            let anchorBtn = null;
+            for (let i = 0; i < actionBtns.length; i++) {
+                const candidate = actionBtns[i];
+                if (!candidate.contains(textbox) && !textbox.contains(candidate)) {
+                    anchorBtn = candidate;
+                    break;
+                }
+            }
+
+            if (anchorBtn && anchorBtn.parentElement) {
+                anchorBtn.parentElement.insertBefore(btn, anchorBtn);
+            } else {
+                composer.appendChild(btn);
+            }
+        } catch (_) {}
+    }
+
+    let dmUiMutationTimer = null;
+    try {
+        const dmObserver = new MutationObserver(() => {
+            if (!isDmThreadPath()) return;
+            if (dmUiMutationTimer) return;
+            dmUiMutationTimer = setTimeout(() => {
+                dmUiMutationTimer = null;
+                syncDmAttachmentComposerUi();
+            }, 120);
+        });
+        const dmRoot = document.body || document.documentElement;
+        if (dmRoot) dmObserver.observe(dmRoot, { childList: true, subtree: true });
+    } catch (_) {}
+
+
+    resetFollowTrackerRouteState(false);
+            return;
+        } else if (msg.action === 'followTrackerReload') {
+            resetFollowTrackerRouteState(true);
+            window.location.reload();
             return;
         } else if (msg.action === 'unlockChat') {
             handleUnlockChat(msg.threadId, msg.all);
@@ -5427,6 +6043,7 @@
                 minimalMode: config.minimalMode !== undefined ? config.minimalMode : currentSettings.minimalMode,
                 storySearchEnabled: config.storySearchEnabled !== undefined ? config.storySearchEnabled : currentSettings.storySearchEnabled,
                 customBioFontsEnabled: config.customBioFontsEnabled !== undefined ? config.customBioFontsEnabled : currentSettings.customBioFontsEnabled,
+                dmExtendedFileUploadEnabled: config.dmExtendedFileUploadEnabled !== undefined ? config.dmExtendedFileUploadEnabled : currentSettings.dmExtendedFileUploadEnabled,
                 ghostModeEnabled: ghost.enabled !== undefined ? !!ghost.enabled : currentSettings.ghostModeEnabled,
                 ghostHideStorySeen: ghost.hideStorySeen !== undefined ? !!ghost.hideStorySeen : (ghost.igStory !== undefined ? !!ghost.igStory : currentSettings.ghostHideStorySeen),
                 ghostHideDirectSeen: ghost.hideDirectSeen !== undefined ? !!ghost.hideDirectSeen : (ghost.igSeen !== undefined ? !!ghost.igSeen : currentSettings.ghostHideDirectSeen),
@@ -6262,6 +6879,102 @@
     setInterval(() => {
         if (!document.hidden) checkAndMountStorySearch();
     }, 1500);
+
+    const FOLLOW_RESERVED_SEGMENTS = new Set([
+        'accounts', 'explore', 'reels', 'reel', 'direct', 'stories', 'create', 'p', 'tv',
+        'about', 'legal', 'privacy', 'developer', 'api', 'graphql', 'challenge', 'login',
+        'signup', 'two_factor', 'onetap', 'notifications', 'activity', 'settings',
+        'your_activity', 'nametag', 'directory', 'session'
+    ]);
+    let activeFollowRouteKey = '';
+    let activeFollowRouteEnteredAt = Date.now();
+    let sentFollowUserIds = new Set();
+
+    function parseActiveFollowRoute() {
+        const parts = (window.location.pathname || '').toLowerCase().replace(/\/+$/, '').split('/').filter(Boolean);
+        if (parts.length !== 2) return null;
+        const username = parts[0].trim();
+        const listType = parts[1].trim();
+        if (!username || FOLLOW_RESERVED_SEGMENTS.has(username) || !/^[a-z0-9._]{1,30}$/.test(username)) return null;
+        if (listType !== 'followers' && listType !== 'following') return null;
+        return { username, listType, key: `${username}_${listType}` };
+    }
+
+    function resetFollowTrackerRouteState(clearCache) {
+        const route = parseActiveFollowRoute();
+        activeFollowRouteKey = route ? route.key : '';
+        activeFollowRouteEnteredAt = Date.now();
+        sentFollowUserIds = new Set();
+        if (clearCache && typeof browser !== 'undefined' && browser.runtime?.sendMessage) {
+            browser.runtime.sendMessage({ action: 'clearFollowListCache' }).catch(() => {});
+        }
+    }
+
+    function handleFollowListBatch(detail) {
+        if (!detail || currentSettings.followTrackerEnabled === false) return;
+        const route = parseActiveFollowRoute();
+        if (!route || String(detail.listType || '').toLowerCase() !== route.listType) return;
+        if (route.key !== activeFollowRouteKey) {
+            activeFollowRouteKey = route.key;
+            sentFollowUserIds = new Set();
+        }
+        const isFirstPage = detail.fromCache
+            ? sentFollowUserIds.size === 0 && !!(detail.isFirstPage || detail.hasFirstPage)
+            : !!detail.isFirstPage;
+        if (isFirstPage) sentFollowUserIds = new Set();
+        const users = [];
+        for (const user of (Array.isArray(detail.users) ? detail.users : [])) {
+            const userId = String(user && (user.userId || user.pk || user.id) || '').trim();
+            if (!userId || sentFollowUserIds.has(userId)) continue;
+            sentFollowUserIds.add(userId);
+            users.push({
+                userId,
+                username: String(user.username || ''),
+                fullName: String(user.fullName || user.full_name || ''),
+                profilePicUrl: String(user.profilePicUrl || user.profile_pic_url || ''),
+                isVerified: !!(user.isVerified || user.is_verified)
+            });
+        }
+        if (detail.fromCache && !users.length && sentFollowUserIds.size) return;
+        postToNative({
+            action: 'followListBatch', pageUsername: route.username, listType: route.listType,
+            targetIgId: String(detail.targetIgId || ''), hasMore: !!detail.hasMore,
+            isFirstPage, users
+        });
+    }
+
+    function hydrateFollowListFromCache() {
+        const route = parseActiveFollowRoute();
+        if (!route || currentSettings.followTrackerEnabled === false || typeof browser === 'undefined' ||
+            !browser.runtime || typeof browser.runtime.sendMessage !== 'function') return;
+        browser.runtime.sendMessage({
+            action: 'getFollowListCache', listType: route.listType, since: activeFollowRouteEnteredAt - 5000
+        }).then((response) => {
+            for (const entry of (response && Array.isArray(response.entries) ? response.entries : [])) {
+                handleFollowListBatch(Object.assign({}, entry, { fromCache: true }));
+            }
+        }).catch(() => {});
+    }
+
+    window.addEventListener('focusgram:follow-list-detected', (event) => handleFollowListBatch(event.detail));
+    document.addEventListener('focusgram:follow-list-detected', (event) => handleFollowListBatch(event.detail));
+    if (typeof browser !== 'undefined' && browser.runtime?.onMessage) {
+        browser.runtime.onMessage.addListener((msg) => {
+            if (!msg) return;
+            if (msg.action === 'followListCaptured') handleFollowListBatch(msg);
+            else if (msg.action === 'followTrackerReset') resetFollowTrackerRouteState(false);
+            else if (msg.action === 'followTrackerReload') {
+                resetFollowTrackerRouteState(true);
+                window.location.reload();
+            }
+        });
+    }
+    resetFollowTrackerRouteState(false);
+    setTimeout(hydrateFollowListFromCache, 250);
+    window.addEventListener('focusgram:urlchange', () => {
+        resetFollowTrackerRouteState(true);
+        setTimeout(hydrateFollowListFromCache, 250);
+    });
 
     // Dismiss search bar on route change away from stories
     window.addEventListener('focusgram:urlchange', (e) => {

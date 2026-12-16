@@ -38,7 +38,8 @@
     }
   ],
   "web_accessible_resources": [
-    "ghost.js"
+    "ghost.js",
+    "dm_drop_bridge.js"
   ],
   "browser_specific_settings": {
     "gecko": {

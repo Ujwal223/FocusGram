@@ -36,9 +36,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.Image
@@ -62,6 +62,16 @@ val IOSDivider: Color
 val IOSTextPrimary: Color
     @Composable get() = if (isSystemInDarkTheme()) Color(0xFFFFFFFF) else Color(0xFF000000)
 
+private object DynamicIconCache {
+    private val cache = android.util.LruCache<String, androidx.compose.ui.graphics.ImageBitmap>(32)
+
+    fun get(url: String): androidx.compose.ui.graphics.ImageBitmap? = cache.get(url)
+
+    fun put(url: String, bitmap: androidx.compose.ui.graphics.ImageBitmap) {
+        cache.put(url, bitmap)
+    }
+}
+
 /**
  * Loads project and brand icons from remote URLs to keep base APK install size low.
  */
@@ -73,24 +83,45 @@ fun DynamicNetworkIcon(
     modifier: Modifier = Modifier,
     tint: Color = Color.White
 ) {
-    var bitmap by remember(imageUrl) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+    var bitmap by remember(imageUrl) {
+        mutableStateOf(if (imageUrl.isNotBlank()) DynamicIconCache.get(imageUrl) else null)
+    }
 
     LaunchedEffect(imageUrl) {
-        if (imageUrl.isNotBlank()) {
-            withContext(Dispatchers.IO) {
+        if (bitmap == null && imageUrl.isNotBlank()) {
+            val loaded = withContext(Dispatchers.IO) {
+                var conn: java.net.HttpURLConnection? = null
                 try {
-                    val conn = java.net.URL(imageUrl).openConnection() as java.net.HttpURLConnection
-                    conn.connectTimeout = 5000
-                    conn.readTimeout = 5000
-                    conn.instanceFollowRedirects = true
-                    conn.setRequestProperty("User-Agent", "FocusGram/1.0")
-                    conn.inputStream.use { stream ->
-                        val decoded = android.graphics.BitmapFactory.decodeStream(stream)
-                        if (decoded != null) {
-                            bitmap = decoded.asImageBitmap()
-                        }
+                    conn = (java.net.URL(imageUrl).openConnection() as java.net.HttpURLConnection).apply {
+                        connectTimeout = 5000
+                        readTimeout = 5000
+                        instanceFollowRedirects = true
+                        setRequestProperty("User-Agent", "FocusGram/1.0")
                     }
-                } catch (_: Exception) {}
+                    if (conn.responseCode == java.net.HttpURLConnection.HTTP_OK) {
+                        conn.inputStream.use { stream ->
+                            val bytes = stream.readBytes()
+                            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                            android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                            var sample = 1
+                            while (bounds.outWidth / sample > 128 || bounds.outHeight / sample > 128) {
+                                sample *= 2
+                            }
+                            val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
+                            android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)?.asImageBitmap()
+                        }
+                    } else {
+                        null
+                    }
+                } catch (_: Exception) {
+                    null
+                } finally {
+                    conn?.disconnect()
+                }
+            }
+            if (loaded != null) {
+                DynamicIconCache.put(imageUrl, loaded)
+                bitmap = loaded
             }
         }
     }
@@ -158,33 +189,37 @@ fun IOSGroupedCard(
     content: @Composable () -> Unit
 ) {
     val isDark = isSystemInDarkTheme()
-    val shape = RoundedCornerShape(14.dp)
-    val glassBorderBrush = Brush.verticalGradient(
-        colors = if (isDark) {
-            listOf(
-                Color(0x2DFFFFFF),
-                Color(0x0DFFFFFF)
-            )
-        } else {
-            listOf(
-                Color(0x1F000000),
-                Color(0x0D000000)
-            )
-        }
-    )
-    val glassBgBrush = Brush.verticalGradient(
-        colors = if (isDark) {
-            listOf(
-                Color(0xF01E1E22),
-                Color(0xE0161619)
-            )
-        } else {
-            listOf(
-                Color(0xFFFFFFFF),
-                Color(0xFFFAFAFC)
-            )
-        }
-    )
+    val shape = remember { RoundedCornerShape(14.dp) }
+    val glassBorderBrush = remember(isDark) {
+        Brush.verticalGradient(
+            colors = if (isDark) {
+                listOf(
+                    Color(0x2DFFFFFF),
+                    Color(0x0DFFFFFF)
+                )
+            } else {
+                listOf(
+                    Color(0x1F000000),
+                    Color(0x0D000000)
+                )
+            }
+        )
+    }
+    val glassBgBrush = remember(isDark) {
+        Brush.verticalGradient(
+            colors = if (isDark) {
+                listOf(
+                    Color(0xF01E1E22),
+                    Color(0xE0161619)
+                )
+            } else {
+                listOf(
+                    Color(0xFFFFFFFF),
+                    Color(0xFFFAFAFC)
+                )
+            }
+        )
+    }
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -231,7 +266,7 @@ fun IOSSwitch(
     ) {
         Box(
             modifier = Modifier
-                .offset { IntOffset(x = thumbOffset.roundToPx(), y = 0) }
+                .graphicsLayer { translationX = thumbOffset.toPx() }
                 .size(27.dp)
                 .shadow(elevation = 2.dp, shape = CircleShape)
                 .clip(CircleShape)

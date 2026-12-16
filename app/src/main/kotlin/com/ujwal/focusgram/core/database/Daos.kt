@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
@@ -95,5 +96,62 @@ interface SessionRecordDao {
 
     @Update
     suspend fun update(record: SessionRecord)
+}
+
+@Dao
+interface FollowTrackerDao {
+    @Query("SELECT * FROM tracked_follow_targets ORDER BY lastCheckedAt DESC, createdAt DESC")
+    fun getAllTargets(): Flow<List<TrackedFollowTargetEntity>>
+
+    @Query("SELECT * FROM tracked_follow_targets WHERE targetKey = :targetKey LIMIT 1")
+    suspend fun getTarget(targetKey: String): TrackedFollowTargetEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertTarget(target: TrackedFollowTargetEntity)
+
+    @Query("DELETE FROM tracked_follow_targets WHERE targetKey = :targetKey")
+    suspend fun deleteTarget(targetKey: String)
+
+    @Query("SELECT * FROM follow_snapshot_users WHERE targetKey = :targetKey")
+    suspend fun getSnapshotUsers(targetKey: String): List<FollowSnapshotUserEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertSnapshotUsers(users: List<FollowSnapshotUserEntity>)
+
+    @Query("DELETE FROM follow_snapshot_users WHERE targetKey = :targetKey")
+    suspend fun deleteSnapshotUsers(targetKey: String)
+
+    @Query("SELECT * FROM follow_check_logs WHERE targetKey = :targetKey LIMIT 1")
+    suspend fun getCheckLog(targetKey: String): FollowCheckLogEntity?
+
+    @Query("SELECT * FROM follow_check_logs")
+    fun getAllCheckLogs(): Flow<List<FollowCheckLogEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertCheckLog(log: FollowCheckLogEntity)
+
+    @Query("DELETE FROM follow_check_logs WHERE targetKey = :targetKey")
+    suspend fun deleteCheckLog(targetKey: String)
+
+    @Transaction
+    suspend fun replaceSnapshotForTarget(
+        target: TrackedFollowTargetEntity,
+        users: List<FollowSnapshotUserEntity>,
+        log: FollowCheckLogEntity
+    ) {
+        upsertTarget(target)
+        deleteSnapshotUsers(target.targetKey)
+        if (users.isNotEmpty()) {
+            insertSnapshotUsers(users)
+        }
+        upsertCheckLog(log)
+    }
+
+    @Transaction
+    suspend fun deleteTargetAndData(targetKey: String) {
+        deleteSnapshotUsers(targetKey)
+        deleteCheckLog(targetKey)
+        deleteTarget(targetKey)
+    }
 }
 

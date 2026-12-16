@@ -140,7 +140,7 @@ private const val AD_HTML = """
     <div class="ad-title">Sponsored Ad 1</div>
     <div class="ad-slot">
       <div id="container-e8a9b107824c939fb63d96c218c1336a"></div>
-      <script async="async" data-cfasync="false" src="https://pl18364273.effectivecpmnetwork.com/e8a9b107824c939fb63d96c218c1336a/invoke.js"></script>
+      <script async="async" data-cfasync="false" src="https://pl18364273.effectivecpmnetwork.com/e8a9b107824c939fb63d96c218c1336a/invoke.js" onload="window.__fgAdLoaded=(window.__fgAdLoaded||0)+1" onerror="window.__fgAdError=(window.__fgAdError||0)+1"></script>
     </div>
   </div>
 
@@ -156,7 +156,7 @@ private const val AD_HTML = """
           'params' : {}
         };
       </script>
-      <script type="text/javascript" src="https://www.highperformanceformat.com/99233324430f9128f2b01c30b6eebc20/invoke.js"></script>
+      <script type="text/javascript" src="https://www.highperformanceformat.com/99233324430f9128f2b01c30b6eebc20/invoke.js" onload="window.__fgAdLoaded=(window.__fgAdLoaded||0)+1" onerror="window.__fgAdError=(window.__fgAdError||0)+1"></script>
     </div>
   </div>
 </body>
@@ -182,44 +182,83 @@ fun AdsterraAdScreen(
     var adsClicked by rememberSaveable { mutableIntStateOf(0) }
     var lastClickedUrl by rememberSaveable { mutableStateOf("") }
     var lastClickTime by rememberSaveable { mutableLongStateOf(0L) }
+    var adLoadStatus by remember { mutableStateOf("loading") } // "loading", "loaded", "blocked"
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
 
     val isSettingToggle = sessionType == "setting_toggle"
     val isVoluntarySupport = sessionType == "voluntary"
     val isEffortFriction = sessionType == "effort_friction"
 
+    val adLoaded = adLoadStatus == "loaded"
     val timerDone = elapsedSeconds >= requiredSeconds
     val bothClicked = adsClicked >= 2
-    val isComplete = if (isSettingToggle || isVoluntarySupport || isEffortFriction) timerDone else (timerDone && bothClicked)
+    val isComplete = if (isVoluntarySupport) (adLoaded && timerDone) else (adLoaded && timerDone && bothClicked)
 
     // Ensure clean countdown and state when entering a setting toggle, voluntary support, or friction session
     LaunchedEffect(sessionType) {
         if (isSettingToggle || isVoluntarySupport || isEffortFriction) {
             elapsedSeconds = 0
             adsClicked = 0
+            adLoadStatus = "loading"
             timerCycle++
         }
     }
 
-    // Preserves elapsed countdown when re-entering the screen
+    // Probe the WebView DOM for rendered ad creatives; only advance countdown while ads are actually loaded.
     LaunchedEffect(timerCycle) {
+        var loadingWaitSeconds = 0
         while (elapsedSeconds < requiredSeconds) {
+            val webView = webViewRef
+            if (webView != null && adLoadStatus != "loaded") {
+                val js = """
+                    (function(){
+                        var c = document.getElementById('container-e8a9b107824c939fb63d96c218c1336a');
+                        var hasDom1 = !!(c && c.children && c.children.length > 0 && c.offsetHeight > 20);
+                        var slots = document.querySelectorAll('.ad-slot iframe, .ad-slot img, .ad-slot a, .ad-slot ins');
+                        var hasCreative = false;
+                        for (var i = 0; i < slots.length; i++) {
+                            var r = slots[i].getBoundingClientRect();
+                            if (r.width > 10 && r.height > 10) { hasCreative = true; break; }
+                        }
+                        if (hasDom1 || hasCreative) return 'loaded';
+                        if ((window.__fgAdError || 0) >= 2) return 'blocked';
+                        return 'loading';
+                    })();
+                """.trimIndent()
+                webView.evaluateJavascript(js) { raw ->
+                    val status = raw?.trim('"') ?: "loading"
+                    if (status == "loaded") {
+                        adLoadStatus = "loaded"
+                    } else if (status == "blocked" || loadingWaitSeconds >= 7) {
+                        adLoadStatus = "blocked"
+                    }
+                }
+            }
             delay(1000L)
-            elapsedSeconds++
+            if (adLoadStatus == "loaded") {
+                elapsedSeconds++
+            } else if (adLoadStatus == "loading") {
+                loadingWaitSeconds++
+                if (loadingWaitSeconds >= 8) {
+                    adLoadStatus = "blocked"
+                }
+            }
         }
     }
 
     val statusText = when {
+        adLoadStatus == "blocked" -> "Ads blocked or failed to load. Disable Ad Blocker / Private DNS and tap Reload."
+        adLoadStatus == "loading" -> "Loading sponsored ads..."
         isComplete -> when {
             isVoluntarySupport -> "Thank you for supporting FocusGram! Your contribution keeps this project free."
-            isSettingToggle -> "Ad viewed! Tap below to apply your setting."
-            isEffortFriction -> "Ad viewed! Tap below to proceed to Instagram."
+            isSettingToggle -> "Ads verified! Tap below to apply your setting."
+            isEffortFriction -> "Ads verified! Tap below to proceed to Instagram."
             else -> "Reward Unlocked! Tap below to extend session by 5 minutes."
         }
-        isSettingToggle || isVoluntarySupport || isEffortFriction -> "Viewing ad (${requiredSeconds - elapsedSeconds}s remaining)..."
+        isVoluntarySupport -> "Viewing ad (${requiredSeconds - elapsedSeconds}s remaining)..."
         bothClicked -> "Both ads clicked! Waiting for countdown (${requiredSeconds - elapsedSeconds}s)..."
         timerDone -> "Timer completed. Please tap both ads ($adsClicked/2) to continue."
-        else -> "Tap BOTH ads below to unlock your reward ($adsClicked/2 clicked)"
+        else -> "Tap BOTH ads below to unlock ($adsClicked/2 clicked)"
     }
 
     val isDark = isSystemInDarkTheme()
@@ -499,7 +538,9 @@ fun AdsterraAdScreen(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     val buttonLabel = when {
-                        !isComplete -> if (isSettingToggle || isVoluntarySupport || isEffortFriction) {
+                        adLoadStatus == "blocked" -> "Ads Blocked — Disable AdBlock & Reload"
+                        adLoadStatus == "loading" -> "Loading Sponsored Ads..."
+                        !isComplete -> if (isVoluntarySupport) {
                             "Viewing Ad (${(requiredSeconds - elapsedSeconds).coerceAtLeast(0)}s)"
                         } else {
                             "Complete Ad Actions to Unlock"
@@ -516,7 +557,7 @@ fun AdsterraAdScreen(
                     )
                 }
 
-                if (!isComplete && timerDone && !bothClicked) {
+                if (adLoadStatus == "blocked" || (!isComplete && timerDone && !bothClicked)) {
                     Button(
                         onClick = {
                             timerCycle++
@@ -524,6 +565,7 @@ fun AdsterraAdScreen(
                             adsClicked = 0
                             lastClickedUrl = ""
                             lastClickTime = 0L
+                            adLoadStatus = "loading"
                             webViewRef?.loadDataWithBaseURL("https://effectivecpmnetwork.com", AD_HTML, "text/html", "UTF-8", null)
                         },
                         modifier = Modifier

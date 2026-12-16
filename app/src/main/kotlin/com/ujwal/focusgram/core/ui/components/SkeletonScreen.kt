@@ -21,10 +21,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.State
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -49,13 +51,36 @@ fun getSkeletonTypeFromUrl(url: String): SkeletonType {
     }
 }
 
+private fun Modifier.shimmerBackground(
+    translateState: State<Float>,
+    baseColor: Color,
+    highlightColor: Color
+): Modifier = drawBehind {
+    val shift = translateState.value
+    val brush = Brush.linearGradient(
+        colors = listOf(baseColor, highlightColor, baseColor),
+        start = Offset(shift - 500f, shift - 500f),
+        end = Offset(shift, shift)
+    )
+    drawRect(brush = brush)
+}
+
+/**
+ * Placeholder shimmer layout rendered while the web session loads the initial document.
+ *
+ * Reads the animation state solely inside [drawBehind] so frames advance on the GPU
+ * without triggering per-frame Compose recompositions.
+ */
 @Composable
-fun shimmerBrush(): Brush {
+fun SkeletonScreen(
+    modifier: Modifier = Modifier,
+    type: SkeletonType = SkeletonType.FEED
+) {
     val isDark = isSystemInDarkTheme()
-    val base = if (isDark) DarkCard else Color(0xFFE5E5EA)
-    val highlight = if (isDark) DarkCardElevated else Color(0xFFF2F2F7)
+    val baseColor = if (isDark) DarkCard else Color(0xFFE5E5EA)
+    val highlightColor = if (isDark) DarkCardElevated else Color(0xFFF2F2F7)
     val transition = rememberInfiniteTransition(label = "shimmerTransition")
-    val translateAnim by transition.animateFloat(
+    val translateAnim = transition.animateFloat(
         initialValue = 0f,
         targetValue = 1000f,
         animationSpec = infiniteRepeatable(
@@ -64,28 +89,9 @@ fun shimmerBrush(): Brush {
         ),
         label = "shimmerTranslate"
     )
-
-    return Brush.linearGradient(
-        colors = listOf(
-            base,
-            highlight,
-            base
-        ),
-        start = Offset(translateAnim - 500f, translateAnim - 500f),
-        end = Offset(translateAnim, translateAnim)
-    )
-}
-
-/**
- * Placeholder shimmer layout rendered while the web session loads the initial document.
- */
-@Composable
-fun SkeletonScreen(
-    modifier: Modifier = Modifier,
-    type: SkeletonType = SkeletonType.FEED
-) {
-    val isDark = isSystemInDarkTheme()
-    val brush = shimmerBrush()
+    val shimmerMod = remember(translateAnim, baseColor, highlightColor) {
+        Modifier.shimmerBackground(translateAnim, baseColor, highlightColor)
+    }
 
     Box(
         modifier = modifier
@@ -94,18 +100,18 @@ fun SkeletonScreen(
             .padding(top = 16.dp)
     ) {
         when (type) {
-            SkeletonType.FEED -> FeedSkeleton(brush)
-            SkeletonType.REELS -> ReelsSkeleton(brush)
-            SkeletonType.EXPLORE -> ExploreSkeleton(brush)
-            SkeletonType.MESSAGES -> MessagesSkeleton(brush)
-            SkeletonType.PROFILE -> ProfileSkeleton(brush)
-            SkeletonType.GENERIC -> FeedSkeleton(brush)
+            SkeletonType.FEED -> FeedSkeleton(shimmerMod)
+            SkeletonType.REELS -> ReelsSkeleton(shimmerMod)
+            SkeletonType.EXPLORE -> ExploreSkeleton(shimmerMod)
+            SkeletonType.MESSAGES -> MessagesSkeleton(shimmerMod)
+            SkeletonType.PROFILE -> ProfileSkeleton(shimmerMod)
+            SkeletonType.GENERIC -> FeedSkeleton(shimmerMod)
         }
     }
 }
 
 @Composable
-private fun FeedSkeleton(brush: Brush) {
+private fun FeedSkeleton(shimmerModifier: Modifier) {
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
             modifier = Modifier
@@ -121,7 +127,7 @@ private fun FeedSkeleton(brush: Brush) {
                         modifier = Modifier
                             .size(56.dp)
                             .clip(CircleShape)
-                            .background(brush)
+                            .then(shimmerModifier)
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Box(
@@ -129,7 +135,7 @@ private fun FeedSkeleton(brush: Brush) {
                             .width(36.dp)
                             .height(8.dp)
                             .clip(RoundedCornerShape(4.dp))
-                            .background(brush)
+                            .then(shimmerModifier)
                     )
                 }
             }
@@ -137,12 +143,12 @@ private fun FeedSkeleton(brush: Brush) {
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        PostSkeleton(brush)
+        PostSkeleton(shimmerModifier)
     }
 }
 
 @Composable
-private fun PostSkeleton(brush: Brush) {
+private fun PostSkeleton(shimmerModifier: Modifier) {
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
@@ -154,7 +160,7 @@ private fun PostSkeleton(brush: Brush) {
                 modifier = Modifier
                     .size(34.dp)
                     .clip(CircleShape)
-                    .background(brush)
+                    .then(shimmerModifier)
             )
             Spacer(modifier = Modifier.width(10.dp))
             Box(
@@ -162,7 +168,7 @@ private fun PostSkeleton(brush: Brush) {
                     .width(100.dp)
                     .height(12.dp)
                     .clip(RoundedCornerShape(4.dp))
-                    .background(brush)
+                    .then(shimmerModifier)
             )
         }
 
@@ -170,7 +176,7 @@ private fun PostSkeleton(brush: Brush) {
             modifier = Modifier
                 .fillMaxWidth()
                 .height(300.dp)
-                .background(brush)
+                .then(shimmerModifier)
         )
 
         Row(
@@ -184,7 +190,7 @@ private fun PostSkeleton(brush: Brush) {
                         .padding(end = 16.dp)
                         .size(22.dp)
                         .clip(CircleShape)
-                        .background(brush)
+                        .then(shimmerModifier)
                 )
             }
         }
@@ -192,7 +198,7 @@ private fun PostSkeleton(brush: Brush) {
 }
 
 @Composable
-private fun ReelsSkeleton(brush: Brush) {
+private fun ReelsSkeleton(shimmerModifier: Modifier) {
     Box(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.Center
@@ -203,7 +209,7 @@ private fun ReelsSkeleton(brush: Brush) {
                     .width(160.dp)
                     .height(260.dp)
                     .clip(RoundedCornerShape(16.dp))
-                    .background(brush)
+                    .then(shimmerModifier)
             )
             Spacer(modifier = Modifier.height(20.dp))
             Box(
@@ -211,14 +217,14 @@ private fun ReelsSkeleton(brush: Brush) {
                     .width(140.dp)
                     .height(14.dp)
                     .clip(RoundedCornerShape(4.dp))
-                    .background(brush)
+                    .then(shimmerModifier)
             )
         }
     }
 }
 
 @Composable
-private fun ExploreSkeleton(brush: Brush) {
+private fun ExploreSkeleton(shimmerModifier: Modifier) {
     Column(modifier = Modifier.fillMaxSize()) {
         repeat(3) {
             Row(
@@ -232,7 +238,7 @@ private fun ExploreSkeleton(brush: Brush) {
                             .weight(1f)
                             .height(130.dp)
                             .padding(horizontal = 1.dp)
-                            .background(brush)
+                            .then(shimmerModifier)
                     )
                 }
             }
@@ -241,7 +247,7 @@ private fun ExploreSkeleton(brush: Brush) {
 }
 
 @Composable
-private fun MessagesSkeleton(brush: Brush) {
+private fun MessagesSkeleton(shimmerModifier: Modifier) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -258,7 +264,7 @@ private fun MessagesSkeleton(brush: Brush) {
                     modifier = Modifier
                         .size(52.dp)
                         .clip(CircleShape)
-                        .background(brush)
+                        .then(shimmerModifier)
                 )
                 Spacer(modifier = Modifier.width(14.dp))
                 Column(modifier = Modifier.weight(1f)) {
@@ -267,7 +273,7 @@ private fun MessagesSkeleton(brush: Brush) {
                             .width(120.dp)
                             .height(14.dp)
                             .clip(RoundedCornerShape(4.dp))
-                            .background(brush)
+                            .then(shimmerModifier)
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Box(
@@ -275,7 +281,7 @@ private fun MessagesSkeleton(brush: Brush) {
                             .width(180.dp)
                             .height(10.dp)
                             .clip(RoundedCornerShape(4.dp))
-                            .background(brush)
+                            .then(shimmerModifier)
                     )
                 }
             }
@@ -284,7 +290,7 @@ private fun MessagesSkeleton(brush: Brush) {
 }
 
 @Composable
-private fun ProfileSkeleton(brush: Brush) {
+private fun ProfileSkeleton(shimmerModifier: Modifier) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -295,7 +301,7 @@ private fun ProfileSkeleton(brush: Brush) {
             modifier = Modifier
                 .size(86.dp)
                 .clip(CircleShape)
-                .background(brush)
+                .then(shimmerModifier)
         )
         Spacer(modifier = Modifier.height(16.dp))
         Box(
@@ -303,9 +309,9 @@ private fun ProfileSkeleton(brush: Brush) {
                 .width(140.dp)
                 .height(14.dp)
                 .clip(RoundedCornerShape(4.dp))
-                .background(brush)
+                .then(shimmerModifier)
         )
         Spacer(modifier = Modifier.height(24.dp))
-        ExploreSkeleton(brush)
+        ExploreSkeleton(shimmerModifier)
     }
 }

@@ -4,6 +4,8 @@ import android.util.Log
 import com.ujwal.focusgram.FocusGramApp
 import com.ujwal.focusgram.core.model.FocusSettings
 import com.ujwal.focusgram.core.model.IslandMode
+import com.ujwal.focusgram.feature.followtracker.FollowListType
+import com.ujwal.focusgram.feature.followtracker.FollowUserSnapshot
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -57,6 +59,8 @@ class ExtensionManager(private val runtime: GeckoRuntime) {
     var onRequestUnlockChat: ((threadId: String, username: String?, targetUrl: String?) -> Unit)? = null
     var onDmReceived: ((threadId: String, sender: String, snippet: String) -> Unit)? = null
     var onDmBadgeCountChanged: ((count: Int) -> Unit)? = null
+    var onFollowListBatch: ((String, FollowListType, String, Boolean, Boolean, List<FollowUserSnapshot>) -> Unit)? = null
+    var onFollowAvatarsHydrated: ((String, Long, Map<String, String>) -> Unit)? = null
 
     /**
      * Background scripts use the extension-level delegate; content scripts use a
@@ -435,6 +439,52 @@ class ExtensionManager(private val runtime: GeckoRuntime) {
                     } catch (_: Exception) {}
                 }
             }
+            "followListBatch" -> {
+                val pageUsername = json.optString("pageUsername", "").trim()
+                val listType = FollowListType.fromRaw(json.optString("listType", ""))
+                val targetIgId = json.optString("targetIgId", "").trim()
+                val usersArray = json.optJSONArray("users")
+                if (pageUsername.isNotBlank() && listType != null) {
+                    val users = ArrayList<FollowUserSnapshot>(usersArray?.length() ?: 0)
+                    if (usersArray != null) {
+                        for (i in 0 until usersArray.length()) {
+                            val user = usersArray.optJSONObject(i) ?: continue
+                            val userId = user.optString("userId", "").trim()
+                            if (userId.isNotBlank()) {
+                                users.add(FollowUserSnapshot(
+                                    userId = userId,
+                                    username = user.optString("username", ""),
+                                    fullName = user.optString("fullName", ""),
+                                    profilePicUrl = user.optString("profilePicUrl", ""),
+                                    isVerified = user.optBoolean("isVerified", false)
+                                ))
+                            }
+                        }
+                    }
+                    mainHandler.post {
+                        onFollowListBatch?.invoke(
+                            pageUsername, listType, targetIgId,
+                            json.optBoolean("hasMore", false),
+                            json.optBoolean("isFirstPage", false), users
+                        )
+                    }
+                }
+            }
+            "followAvatarsHydrated" -> {
+                val targetKey = json.optString("targetKey", "")
+                val checkedAt = json.optLong("checkedAt", 0L)
+                val avatars = json.optJSONObject("avatars")
+                if (targetKey.isNotBlank() && avatars != null) {
+                    val mapped = LinkedHashMap<String, String>()
+                    val keys = avatars.keys()
+                    while (keys.hasNext()) {
+                        val userId = keys.next()
+                        val data = avatars.optString(userId, "")
+                        if (userId.isNotBlank() && data.startsWith("data:image/")) mapped[userId] = data
+                    }
+                    if (mapped.isNotEmpty()) mainHandler.post { onFollowAvatarsHydrated?.invoke(targetKey, checkedAt, mapped) }
+                }
+            }
             "getSettings" -> {
                 sourcePort?.let { sendSettingsToPort(it, cachedSettings) } ?: broadcastSettings(cachedSettings)
             }
@@ -475,6 +525,9 @@ class ExtensionManager(private val runtime: GeckoRuntime) {
             put("portraitOnly", settings.portraitOnly)
             put("storySearchEnabled", settings.storySearchEnabled)
             put("customBioFontsEnabled", settings.customBioFontsEnabled)
+            put("followTrackerEnabled", settings.followTrackerEnabled)
+            put("dmExtendedFileUploadEnabled", settings.dmExtendedFileUploadEnabled)
+            put("debugLogs", com.ujwal.focusgram.BuildConfig.DEBUG)
             put("ghostModeEnabled", settings.ghostModeEnabled)
             put("ghostHideStorySeen", settings.ghostHideStorySeen)
             put("ghostHideDirectSeen", settings.ghostHideDirectSeen)
@@ -585,6 +638,24 @@ class ExtensionManager(private val runtime: GeckoRuntime) {
      */
     fun openProfileSpa() {
         go("profile")
+    }
+
+    fun resetFollowTrackerBuffer() {
+        postToAllPorts(JSONObject().put("action", "followTrackerReset"))
+    }
+
+    fun hydrateFollowAvatars(targetKey: String, checkedAt: Long, users: List<FollowUserSnapshot>) {
+        val items = JSONArray()
+        users.filter { it.avatarData.isBlank() && it.profilePicUrl.startsWith("https://") }
+            .distinctBy { it.userId }
+            .forEach { user -> items.put(JSONObject().put("userId", user.userId).put("url", user.profilePicUrl)) }
+        if (items.length() == 0) return
+        postToAllPorts(JSONObject().apply {
+            put("action", "hydrateFollowAvatars")
+            put("targetKey", targetKey)
+            put("checkedAt", checkedAt)
+            put("items", items)
+        })
     }
 
     /**

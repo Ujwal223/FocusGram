@@ -13,6 +13,7 @@ import org.mozilla.geckoview.BasicSelectionActionDelegate
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSessionSettings
+import com.ujwal.focusgram.core.utils.MediaDownloadHelper
 
 internal fun Context.findActivity(): Activity? {
     var ctx = this
@@ -90,6 +91,24 @@ class GeckoSessionManager(private val runtime: GeckoRuntime) {
                 injectBottomBarTrimmer()
                 extensionManager?.broadcastSettings(currentSettings)
                 userScriptManager?.injectAll(session, currentSettings, isAuthenticated = true)
+            }
+        }
+    }
+
+    /** Saves authenticated attachment responses that GeckoView routes outside the page. */
+    fun attachDownloadResponseHandler(context: Context) {
+        session.contentDelegate = object : GeckoSession.ContentDelegate {
+            override fun onExternalResponse(session: GeckoSession, response: org.mozilla.geckoview.WebResponse) {
+                val headers = response.headers.entries.associate { (key, value) -> key.lowercase() to value }
+                val url = response.uri
+                MediaDownloadHelper.downloadExternalResponse(
+                    context = context,
+                    url = url,
+                    filename = MediaDownloadHelper.extractFilenameFromHeaders(headers["content-disposition"], url),
+                    mimeType = headers["content-type"]?.substringBefore(';')?.trim(),
+                    contentLength = headers["content-length"]?.toLongOrNull() ?: -1L,
+                    bodyStream = response.body
+                )
             }
         }
     }
@@ -411,22 +430,48 @@ class GeckoSessionManager(private val runtime: GeckoRuntime) {
                     window.__focusgramOpenProfile();
                     return;
                 }
-                var profileLink = document.querySelector('a[role="link"]:has(img[alt*="profile" i])') ||
-                                  document.querySelector('a[role="link"]:has(img[alt*="\'s profile picture" i])') ||
-                                  document.querySelector('a[href*="/profile/"]') ||
-                                  document.querySelector('[data-focusgram-hidden-bottom-bar] a:last-child') ||
-                                  document.querySelector('[data-fg-hide] a:last-child') ||
-                                  document.querySelector('nav a[href^="/"]:last-child') ||
-                                  document.querySelector('div[role="navigation"] a[href^="/"]:last-child');
-                if (profileLink) {
-                    var href = profileLink.getAttribute('href');
-                    if (href && href !== '/accounts/edit/' && href !== '/accounts/edit' && href !== '/' && href.length > 2) {
-                        profileLink.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, view: window }));
-                        profileLink.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true, view: window }));
-                        profileLink.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }));
-                        profileLink.click();
-                        return;
+                var blocked = ['/accounts', '/explore', '/direct', '/create', '/stories', '/notifications', '/activity', '/p'];
+                function isProfileHref(href) {
+                    if (!href) return false;
+                    if (/^https?:\/\//i.test(href) && !/^https?:\/\/(?:www\.)?instagram\.com\//i.test(href)) return false;
+                    var clean = href.replace(/^https?:\/\/[^/]+/i, '').split('?')[0].split('#')[0].toLowerCase();
+                    if (!clean || clean === '/') return false;
+                    for (var b = 0; b < blocked.length; b++) {
+                        if (clean === blocked[b] || clean.indexOf(blocked[b] + '/') === 0) return false;
                     }
+                    return true;
+                }
+                var profileLink = null;
+                var imgSelectors = [
+                    'a[href*="/profile/"]',
+                    '[data-focusgram-hidden-bottom-bar] a:has(img)',
+                    '[data-fg-hide] a:has(img)',
+                    'nav a:has(img)',
+                    'div[role="navigation"] a:has(img)',
+                    'a[role="link"]:has(img[alt*="profile" i])',
+                    'a[role="link"]:has(img[alt*="\\'s profile picture" i])'
+                ];
+                for (var s = 0; s < imgSelectors.length && !profileLink; s++) {
+                    var list = document.querySelectorAll(imgSelectors[s]);
+                    for (var i = 0; i < list.length; i++) {
+                        if (isProfileHref(list[i].getAttribute('href'))) { profileLink = list[i]; break; }
+                    }
+                }
+                if (!profileLink) {
+                    var fbSelectors = ['[data-focusgram-hidden-bottom-bar] a[href^="/"]', '[data-fg-hide] a[href^="/"]', 'nav a[href^="/"]', 'div[role="navigation"] a[href^="/"]'];
+                    for (var f = 0; f < fbSelectors.length && !profileLink; f++) {
+                        var fbList = document.querySelectorAll(fbSelectors[f]);
+                        for (var j = fbList.length - 1; j >= 0; j--) {
+                            if (isProfileHref(fbList[j].getAttribute('href'))) { profileLink = fbList[j]; break; }
+                        }
+                    }
+                }
+                if (profileLink) {
+                    profileLink.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, view: window }));
+                    profileLink.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true, view: window }));
+                    profileLink.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }));
+                    profileLink.click();
+                    return;
                 }
                 var username = (window._sharedData && window._sharedData.config && window._sharedData.config.viewer && window._sharedData.config.viewer.username) ||
                                (window.__initialData && window.__initialData.data && window.__initialData.data.viewer && window.__initialData.data.viewer.username) ||

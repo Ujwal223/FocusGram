@@ -120,6 +120,13 @@ import com.ujwal.focusgram.feature.applock.AppLockSettingsPage
 import com.ujwal.focusgram.feature.applock.AppLockSetupScreen
 import com.ujwal.focusgram.feature.applock.ChatLockScreen
 import com.ujwal.focusgram.feature.diagnostics.DebugMenuScreen
+import com.ujwal.focusgram.feature.followtracker.ActiveFollowScanState
+import com.ujwal.focusgram.feature.followtracker.FollowDiffResult
+import com.ujwal.focusgram.feature.followtracker.FollowDiffResultsSheet
+import com.ujwal.focusgram.feature.followtracker.FollowInsightsScreen
+import com.ujwal.focusgram.feature.followtracker.FollowTrackerBar
+import com.ujwal.focusgram.feature.followtracker.FollowTrackerRepository
+import com.ujwal.focusgram.feature.followtracker.FollowUserSnapshot
 import com.ujwal.focusgram.feature.history.ReelsHistoryRepository
 import com.ujwal.focusgram.feature.history.ReelsHistoryScreen
 import com.ujwal.focusgram.feature.navigation.NativeBottomNavBar
@@ -151,6 +158,7 @@ enum class AppDestination {
     MAIN_WEBVIEW,
     SETTINGS,
     REELS_HISTORY,
+    FOLLOW_INSIGHTS,
     SCREEN_TIME,
     APP_LOCK_SETUP,
     APP_LOCK_SETTINGS,
@@ -190,6 +198,8 @@ fun FocusGramApp() {
     val encryptedStorage = remember { EncryptedStorage(context) }
     val database = remember { FocusGramDatabase.getInstance(context) }
     val reelsRepository = remember { ReelsHistoryRepository(database.reelsHistoryDao()) }
+    val followTrackerRepository = remember { FollowTrackerRepository(database.followTrackerDao()) }
+    val trackedFollowTargets by followTrackerRepository.observeTargets().collectAsState(initial = emptyList())
 
     val geckoManager = remember { GeckoRuntimeManager.getInstance(context) }
     val runtime = geckoManager.runtime
@@ -207,11 +217,47 @@ fun FocusGramApp() {
         GeckoSessionManager(runtime).apply {
             this.userScriptManager = userScriptManager
             this.extensionManager = extensionManager
+            attachDownloadResponseHandler(context)
         }
     }
 
     val currentUrl by sessionManager.currentUrl.collectAsState()
     val canGoBack by sessionManager.canGoBack.collectAsState()
+    val parsedFollowRoute = remember(currentUrl) { FollowTrackerRepository.parseFollowListUrl(currentUrl) }
+    val followScanBuffer = remember { LinkedHashMap<String, FollowUserSnapshot>() }
+    var activeFollowScan by remember { mutableStateOf<ActiveFollowScanState?>(null) }
+    var pendingIncompleteScanConfirm by remember { mutableStateOf<ActiveFollowScanState?>(null) }
+    var activeFollowDiffResult by remember { mutableStateOf<FollowDiffResult?>(null) }
+    val trackedTargetForRoute = trackedFollowTargets.firstOrNull { it.targetKey == parsedFollowRoute?.targetKey }
+
+    val finalizeFollowScan: (ActiveFollowScanState) -> Unit = { scan ->
+        val snapshotUsers = followScanBuffer.values.toList()
+        scope.launch {
+            val result = followTrackerRepository.saveAndCompareScan(
+                username = scan.username,
+                listType = scan.listType,
+                targetIgId = scan.targetIgId,
+                scannedUsers = snapshotUsers
+            )
+            activeFollowDiffResult = result
+            val changedUsers = result.removedUsers + result.addedUsers + result.renamedUsers
+            if (changedUsers.isNotEmpty()) extensionManager.hydrateFollowAvatars(result.targetKey, result.checkedAt, changedUsers)
+        }
+    }
+
+    LaunchedEffect(parsedFollowRoute) {
+        if (parsedFollowRoute == null) {
+            followScanBuffer.clear()
+            activeFollowScan = null
+        } else if (activeFollowScan?.targetKey != parsedFollowRoute.targetKey) {
+            followScanBuffer.clear()
+            activeFollowScan = ActiveFollowScanState(
+                targetKey = parsedFollowRoute.targetKey,
+                username = parsedFollowRoute.username,
+                listType = parsedFollowRoute.listType
+            )
+        }
+    }
     var isAppInForeground by remember { mutableStateOf(true) }
     var destination by rememberSaveable { mutableStateOf(AppDestination.MAIN_WEBVIEW) }
     var guideStep by rememberSaveable { mutableStateOf(com.ujwal.focusgram.feature.guide.GestureGuideStep.IDLE) }
@@ -998,6 +1044,32 @@ fun FocusGramApp() {
             isAuthPage = authPage || !authenticated || authUrl
             sessionManager.setAuthenticated(effectiveAuth)
         }
+        extensionManager.onFollowListBatch = { username, listType, targetIgId, hasMore, isFirstPage, users ->
+            val key = FollowTrackerRepository.targetKeyFor(username, listType)
+            val current = activeFollowScan
+            if (current == null || current.targetKey != key || isFirstPage) followScanBuffer.clear()
+            users.forEach { followScanBuffer[it.userId] = it }
+            val pages = if (current?.targetKey == key && !isFirstPage) current.pagesCaptured + 1 else 1
+            activeFollowScan = ActiveFollowScanState(
+                targetKey = key,
+                username = username,
+                listType = listType,
+                targetIgId = targetIgId.ifBlank { current?.targetIgId.orEmpty() },
+                capturedCount = followScanBuffer.size,
+                hasMore = hasMore,
+                pagesCaptured = pages,
+                needsRefreshPrompt = if (isFirstPage) false else (current?.needsRefreshPrompt ?: false),
+                isDismissedForVisit = current?.takeIf { it.targetKey == key }?.isDismissedForVisit ?: false
+            )
+        }
+        extensionManager.onFollowAvatarsHydrated = { targetKey, checkedAt, avatars ->
+            scope.launch {
+                val updated = followTrackerRepository.updateDiffAvatars(targetKey, checkedAt, avatars)
+                if (updated != null && activeFollowDiffResult?.targetKey == targetKey && activeFollowDiffResult?.checkedAt == checkedAt) {
+                    activeFollowDiffResult = updated
+                }
+            }
+        }
     }
 
     LaunchedEffect(reelHistory, database) {
@@ -1177,6 +1249,7 @@ fun FocusGramApp() {
                 AppDestination.APP_LOCK_SETTINGS,
                 AppDestination.SCREEN_TIME,
                 AppDestination.REELS_HISTORY,
+                AppDestination.FOLLOW_INSIGHTS,
                 AppDestination.DEBUG_MENU,
                 AppDestination.ONBOARDING
             ) -> {
@@ -1290,6 +1363,7 @@ fun FocusGramApp() {
 
             val navBarBottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             val navBarTotalHeight = 64.dp + navBarBottomInset
+            val trackerBottomPadding = if (islandMode == IslandMode.FLOATING) navBarTotalHeight + 8.dp else navBarBottomInset + 10.dp
             val bottomNavShift = if (islandMode == IslandMode.FLOATING && isUserAuthenticated && !isAuthPage) {
                 if (!isKeyboardOrInputActive) navBarTotalHeight else 16.dp
             } else 0.dp
@@ -1523,6 +1597,95 @@ fun FocusGramApp() {
                 )
             }
 
+            FollowTrackerBar(
+                visible = settings.followTrackerEnabled && parsedFollowRoute != null &&
+                    !isKeyboardOrInputActive && !isChatLockActive &&
+                    guideStep == com.ujwal.focusgram.feature.guide.GestureGuideStep.IDLE &&
+                    destination == AppDestination.MAIN_WEBVIEW,
+                route = parsedFollowRoute,
+                isTracked = trackedTargetForRoute != null,
+                hasBaseline = (trackedTargetForRoute?.lastCheckedAt ?: 0L) > 0L,
+                scanState = activeFollowScan,
+                instagramTheme = instagramTheme,
+                onStartTracking = {
+                    val route = parsedFollowRoute ?: return@FollowTrackerBar
+                    scope.launch {
+                        followTrackerRepository.ensureTracked(route.username, route.listType)
+                        extensionManager.resetFollowTrackerBuffer()
+                        followScanBuffer.clear()
+                        activeFollowScan = ActiveFollowScanState(
+                            targetKey = route.targetKey,
+                            username = route.username,
+                            listType = route.listType,
+                            needsRefreshPrompt = true
+                        )
+                        HapticHelper.performClick(context)
+                    }
+                },
+                onDismissForVisit = {
+                    activeFollowScan = activeFollowScan?.copy(isDismissedForVisit = true)
+                        ?: parsedFollowRoute?.let { route ->
+                            ActiveFollowScanState(route.targetKey, route.username, route.listType, isDismissedForVisit = true)
+                        }
+                },
+                onRefreshClick = {
+                    val route = parsedFollowRoute ?: return@FollowTrackerBar
+                    extensionManager.resetFollowTrackerBuffer()
+                    followScanBuffer.clear()
+                    activeFollowScan = ActiveFollowScanState(
+                        targetKey = route.targetKey,
+                        username = route.username,
+                        listType = route.listType
+                    )
+                    sessionManager.session.reload()
+                    HapticHelper.performClick(context)
+                },
+                onDoneClick = {
+                    val scan = activeFollowScan
+                    val hasBaseline = (trackedTargetForRoute?.lastCheckedAt ?: 0L) > 0L
+                    if (scan == null || scan.pagesCaptured == 0) {
+                        Toast.makeText(context, "No list data captured yet. Tap Refresh and scroll to the bottom first.", Toast.LENGTH_SHORT).show()
+                    } else if (scan.hasMore && hasBaseline) {
+                        pendingIncompleteScanConfirm = scan
+                    } else {
+                        finalizeFollowScan(scan)
+                    }
+                },
+                onOpenInsights = { destination = AppDestination.FOLLOW_INSIGHTS },
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = trackerBottomPadding)
+            )
+
+            pendingIncompleteScanConfirm?.let { scan ->
+                androidx.compose.material3.AlertDialog(
+                    onDismissRequest = { pendingIncompleteScanConfirm = null },
+                    title = { Text("End of List Not Reached") },
+                    text = { Text("Only ${scan.capturedCount} accounts are loaded and more pages remain. Saving now may mark unloaded accounts as removed.") },
+                    confirmButton = {
+                        androidx.compose.material3.TextButton(onClick = {
+                            pendingIncompleteScanConfirm = null
+                            finalizeFollowScan(scan)
+                        }) { Text("Save Anyway") }
+                    },
+                    dismissButton = {
+                        androidx.compose.material3.TextButton(onClick = { pendingIncompleteScanConfirm = null }) {
+                            Text("Keep Scrolling")
+                        }
+                    }
+                )
+            }
+
+            activeFollowDiffResult?.let { result ->
+                FollowDiffResultsSheet(
+                    result = result,
+                    onDismiss = { activeFollowDiffResult = null },
+                    onOpenUserProfile = { username ->
+                        activeFollowDiffResult = null
+                        destination = AppDestination.MAIN_WEBVIEW
+                        sessionManager.navigateTo("https://www.instagram.com/${username.removePrefix("@").trim()}/")
+                    }
+                )
+            }
+
             // Font transformation bar anchored above the soft keyboard on profile editing inputs.
             if (settings.customBioFontsEnabled && isBioFocused && !isGateActive && destination == AppDestination.MAIN_WEBVIEW) {
                 Surface(
@@ -1619,6 +1782,7 @@ fun FocusGramApp() {
                                     destination = AppDestination.MAIN_WEBVIEW
                                 },
                                 onNavigateReelsHistory = { destination = AppDestination.REELS_HISTORY },
+                                onNavigateFollowInsights = { destination = AppDestination.FOLLOW_INSIGHTS },
                                 onNavigateScreenTime = { destination = AppDestination.SCREEN_TIME },
                                 onNavigateAppLock = { destination = AppDestination.APP_LOCK_SETTINGS },
                                 onWatchAd = { destination = AppDestination.ADSTERRA_REWARDED },
@@ -1651,6 +1815,34 @@ fun FocusGramApp() {
                                 onOpenReel = { url ->
                                     destination = AppDestination.MAIN_WEBVIEW
                                     sessionManager.loadUrl(url)
+                                }
+                            )
+                        }
+
+                        AppDestination.FOLLOW_INSIGHTS -> {
+                            FollowInsightsScreen(
+                                settings = settings,
+                                settingsRepository = settingsRepository,
+                                repository = followTrackerRepository,
+                                onBack = { destination = AppDestination.SETTINGS },
+                                onOpenFollowList = { username, listType ->
+                                    val url = FollowTrackerRepository.buildListUrl(username, listType)
+                                    val key = FollowTrackerRepository.targetKeyFor(username, listType)
+                                    extensionManager.resetFollowTrackerBuffer()
+                                    followScanBuffer.clear()
+                                    activeFollowScan = ActiveFollowScanState(
+                                        targetKey = key,
+                                        username = username,
+                                        listType = listType,
+                                        needsRefreshPrompt = false
+                                    )
+                                    destination = AppDestination.MAIN_WEBVIEW
+                                    sessionManager.loadUrl(url)
+                                },
+                                onOpenReport = { report ->
+                                    activeFollowDiffResult = report
+                                    val changed = report.removedUsers + report.addedUsers + report.renamedUsers
+                                    if (changed.isNotEmpty()) extensionManager.hydrateFollowAvatars(report.targetKey, report.checkedAt, changed)
                                 }
                             )
                         }

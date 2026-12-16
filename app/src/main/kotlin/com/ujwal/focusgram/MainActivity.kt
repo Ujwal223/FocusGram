@@ -1,10 +1,11 @@
 package com.ujwal.focusgram
 
-import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Bundle
+import android.view.Display
 import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -84,30 +85,33 @@ class MainActivity : FragmentActivity() {
 
     private fun applyHighRefreshRate() {
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                val display = display
-                val modes = display?.supportedModes ?: emptyArray()
-                val maxMode = modes.maxByOrNull { it.refreshRate }
-                if (maxMode != null) {
-                    val params = window.attributes
-                    params.preferredDisplayModeId = maxMode.modeId
-                    params.preferredRefreshRate = maxMode.refreshRate
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
-                        params.setFrameRateBoostOnTouchEnabled(true)
-                    }
-                    window.attributes = params
-                }
+            val dm = getSystemService(DisplayManager::class.java)
+            val targetDisplay = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                display ?: dm?.getDisplay(Display.DEFAULT_DISPLAY)
             } else {
-                val dm = getSystemService(Context.DISPLAY_SERVICE) as? android.hardware.display.DisplayManager
-                val modes = dm?.getDisplay(android.view.Display.DEFAULT_DISPLAY)?.supportedModes ?: emptyArray()
-                val maxMode = modes.maxByOrNull { it.refreshRate }
-                if (maxMode != null) {
-                    val params = window.attributes
-                    params.preferredDisplayModeId = maxMode.modeId
-                    params.preferredRefreshRate = maxMode.refreshRate
-                    window.attributes = params
+                dm?.getDisplay(Display.DEFAULT_DISPLAY)
+            } ?: return
+
+            val currentMode = targetDisplay.mode ?: return
+            // Only pick refresh rates at the active physical resolution, and use
+            // preferredRefreshRate instead of preferredDisplayModeId. On multi-resolution
+            // panels (e.g., Pixel 7 Pro 1080p vs 1440p), setting preferredDisplayModeId to
+            // a higher-res mode switches the whole OS display resolution without scaling
+            // density, shrinking SystemUI/keyboard and triggering tablet mode.
+            val maxRefreshRate = targetDisplay.supportedModes
+                .filter {
+                    it.physicalWidth == currentMode.physicalWidth &&
+                        it.physicalHeight == currentMode.physicalHeight
                 }
+                .maxOfOrNull { it.refreshRate }
+                ?: return
+
+            val params = window.attributes
+            params.preferredRefreshRate = maxRefreshRate
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+                params.setFrameRateBoostOnTouchEnabled(true)
             }
+            window.attributes = params
         } catch (_: Exception) {}
     }
 

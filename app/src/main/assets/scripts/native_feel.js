@@ -643,14 +643,33 @@
         }, true);
 
         try {
-            const observer = new MutationObserver(function () {
-                transformLinkModal();
+            let modalCheckTimer = null;
+            const scheduleLinkModalCheck = function () {
+                if (modalCheckTimer) return;
+                modalCheckTimer = setTimeout(function () {
+                    modalCheckTimer = null;
+                    transformLinkModal();
+                }, 80);
+            };
+            const observer = new MutationObserver(function(mutations) {
+                for (let i = 0; i < mutations.length; i++) {
+                    const added = mutations[i].addedNodes;
+                    for (let j = 0; j < added.length; j++) {
+                        const node = added[j];
+                        if (node && node.nodeType === 1) {
+                            const role = node.getAttribute && node.getAttribute('role');
+                            if (role === 'dialog' || role === 'presentation' || (node.querySelector && node.querySelector('[role="dialog"]'))) {
+                                scheduleLinkModalCheck();
+                                return;
+                            }
+                        }
+                    }
+                }
             });
             const root = document.body || document.documentElement;
             if (root) {
                 observer.observe(root, { childList: true, subtree: true });
             }
-            setInterval(transformLinkModal, 250);
         } catch (_) {}
     } catch (_) {}
 
@@ -735,14 +754,6 @@
         *:focus, *:focus-visible {
             outline: none !important;
         }
-
-        img {
-            animation: fgFadeIn 0.12s ease-in-out;
-        }
-        @keyframes fgFadeIn {
-            from { opacity: 0.1; }
-            to { opacity: 1; }
-        }
     `;
 
     function injectNativeStyles() {
@@ -784,11 +795,42 @@
         }
     }
 
+    const DM_EXTENDED_FILE_ACCEPT =
+        '.docx,.json,.csv,.md,.html,.htm,.pdf,.pptx,.xlsx,.avi,.mov,.mp4,.ogg,.ogv,.wmv,.webm,' +
+        '.mp3,.wav,.oga,.odt,.ods,.odp,.gif,.bin,.cff,.otf,.ttf,.sfd,.woff,.woff2,' +
+        '.epub,.pdb,.snb,.lrf,.mobi,.fb2,.azw3,.cpp,.c,.test,.sql,.txt,' +
+        'image/*,video/*,audio/*,application/*,text/*,*/*';
+
+    function isDirectChatRoute() {
+        try {
+            const path = (window.location.pathname || '').toLowerCase();
+            return path === '/direct' || path.startsWith('/direct/');
+        } catch (_) {
+            return false;
+        }
+    }
+
+    function isDmExtendedFileUploadEnabled() {
+        if (window.__fgFilterConfig && typeof window.__fgFilterConfig.dmExtendedFileUploadEnabled === 'boolean') {
+            return window.__fgFilterConfig.dmExtendedFileUploadEnabled;
+        }
+        if (window.__FOCUSGRAM_CONFIG__ && typeof window.__FOCUSGRAM_CONFIG__.dmExtendedFileUploadEnabled === 'boolean') {
+            return window.__FOCUSGRAM_CONFIG__.dmExtendedFileUploadEnabled;
+        }
+        return true;
+    }
+
     function enhanceFileInputsForVideoSupport() {
         function patchInput(input) {
             if (!input || input.tagName !== 'INPUT' || input.type !== 'file') return;
+            if (input.id === 'fg-dm-hidden-file-input') {
+                if (input.getAttribute('accept') !== '*/*') {
+                    input.setAttribute('accept', '*/*');
+                }
+                return;
+            }
             // Never patch profile avatar uploads
-            const path = window.location.pathname.toLowerCase();
+            const path = (window.location.pathname || '').toLowerCase();
             if (path.includes('/accounts/edit')) return;
 
             const currentAccept = input.getAttribute('accept') || '';
@@ -800,16 +842,394 @@
             }
         }
 
+        window.__fgPatchDmFileInputs = function () {
+            try {
+                document.querySelectorAll('input[type="file"]').forEach(patchInput);
+            } catch (_) {}
+        };
+
+        function createSyntheticDragEvent(type, dt, targetEl) {
+            let cx = Math.round(window.innerWidth / 2);
+            let cy = Math.round(window.innerHeight / 2);
+            try {
+                if (targetEl && targetEl.getBoundingClientRect) {
+                    const rect = targetEl.getBoundingClientRect();
+                    if (rect.width > 0 && rect.height > 0) {
+                        cx = Math.round(rect.left + rect.width / 2);
+                        cy = Math.round(rect.top + rect.height / 2);
+                    }
+                }
+            } catch (_) {}
+            let evt;
+            try {
+                evt = new DragEvent(type, {
+                    bubbles: true,
+                    cancelable: true,
+                    composed: true,
+                    view: window,
+                    clientX: cx,
+                    clientY: cy,
+                    dataTransfer: dt
+                });
+            } catch (_) {
+                evt = document.createEvent('Event');
+                evt.initEvent(type, true, true);
+            }
+            if (!evt.dataTransfer) {
+                try {
+                    Object.defineProperty(evt, 'dataTransfer', { value: dt, configurable: true });
+                } catch (_) {}
+            }
+            return evt;
+        }
+
+        function findReactDropTargets() {
+            const matches = [];
+            const seenEl = new Set();
+            const seenProps = new Set();
+            const nodes = document.querySelectorAll('div, section, main');
+            for (let i = 0; i < nodes.length; i++) {
+                const el = nodes[i];
+                if (!el || seenEl.has(el) || el.closest('[role="textbox"], [contenteditable="true"]')) {
+                    continue;
+                }
+                try {
+                    const keys = Object.keys(el);
+                    let props = null;
+                    let fiber = null;
+                    for (let k = 0; k < keys.length; k++) {
+                        if (!props && keys[k].startsWith('__reactProps$')) {
+                            const cand = el[keys[k]];
+                            if (cand && (typeof cand.onDrop === 'function' || typeof cand.onDragEnter === 'function' || typeof cand.onDragOver === 'function')) {
+                                props = cand;
+                            }
+                        } else if (!fiber && keys[k].startsWith('__reactFiber$')) {
+                            fiber = el[keys[k]];
+                        }
+                    }
+                    if (!props && fiber) {
+                        let curFiber = fiber;
+                        for (let step = 0; curFiber && step < 4; step++) {
+                            const mp = curFiber.memoizedProps;
+                            if (mp && (typeof mp.onDrop === 'function' || typeof mp.onDragEnter === 'function' || typeof mp.onDragOver === 'function')) {
+                                props = mp;
+                                break;
+                            }
+                            curFiber = curFiber.return;
+                        }
+                    }
+                    if (props && !seenProps.has(props)) {
+                        seenEl.add(el);
+                        seenProps.add(props);
+                        let depth = 0;
+                        let cur = el;
+                        while (cur && cur.parentElement) { depth++; cur = cur.parentElement; }
+                        matches.push({ el: el, props: props, hasOnDrop: typeof props.onDrop === 'function', depth: depth });
+                    }
+                } catch (_) {}
+            }
+            matches.sort(function (a, b) {
+                if (a.hasOnDrop !== b.hasOnDrop) return a.hasOnDrop ? -1 : 1;
+                return b.depth - a.depth;
+            });
+            return matches;
+        }
+
+        function findDmDropTarget() {
+            const reactCandidates = findReactDropTargets();
+            if (reactCandidates.length > 0) return reactCandidates[0].el;
+            // Fallback: DM message thread container (never Lexical [role="textbox"]).
+            const selectors = [
+                'main [role="grid"]',
+                'main [role="list"]',
+                'div[role="main"] [role="grid"]',
+                'div[role="main"]',
+                'main section',
+                'main'
+            ];
+            for (let i = 0; i < selectors.length; i++) {
+                const el = document.querySelector(selectors[i]);
+                if (el && !el.closest('[role="dialog"], [aria-modal="true"]')) {
+                    const r = el.getBoundingClientRect();
+                    if (r.width > 80 && r.height > 80) return el;
+                }
+            }
+            return document.querySelector('main') || document.body;
+        }
+
+        function buildSpecDropDataTransfer(dt, fileArray) {
+            const filesObj = (dt && dt.files && dt.files.length > 0) ? dt.files : fileArray;
+            const itemsList = fileArray.map(function (f) {
+                return {
+                    kind: 'file',
+                    type: f.type || 'application/octet-stream',
+                    getAsFile: function () { return f; },
+                    webkitGetAsEntry: function () { return null; }
+                };
+            });
+            const typesArr = ['Files'];
+            typesArr.contains = function (v) { return typesArr.indexOf(v) !== -1; };
+            return {
+                files: filesObj,
+                items: itemsList,
+                types: typesArr,
+                dropEffect: 'copy',
+                effectAllowed: 'all',
+                getData: function () { return ''; },
+                setData: function () {},
+                clearData: function () {},
+                setDragImage: function () {}
+            };
+        }
+
+        function makeSyntheticReactDropEvent(type, specDt, nativeDt, currentTarget) {
+            const nativeEvt = createSyntheticDragEvent(type, nativeDt, currentTarget);
+            let prevented = false;
+            let stopped = false;
+            return {
+                type: type,
+                bubbles: true,
+                cancelable: true,
+                defaultPrevented: false,
+                eventPhase: 3,
+                timeStamp: Date.now(),
+                detail: 0,
+                button: 0,
+                buttons: 0,
+                altKey: false,
+                ctrlKey: false,
+                metaKey: false,
+                shiftKey: false,
+                view: window,
+                relatedTarget: null,
+                target: currentTarget,
+                currentTarget: currentTarget,
+                nativeEvent: nativeEvt,
+                dataTransfer: specDt,
+                getModifierState: function () { return false; },
+                isDefaultPrevented: function () { return prevented; },
+                isPropagationStopped: function () { return stopped; },
+                preventDefault: function () { prevented = true; this.defaultPrevented = true; try { nativeEvt.preventDefault(); } catch (_) {} },
+                stopPropagation: function () { stopped = true; try { nativeEvt.stopPropagation(); } catch (_) {} },
+                persist: function () {}
+            };
+        }
+
+        function dispatchDmDropFiles(fileList) {
+            if (!fileList || !fileList.length) return;
+            const fileArray = Array.from(fileList);
+            const dt = new DataTransfer();
+            for (let i = 0; i < fileArray.length; i++) {
+                try {
+                    dt.items.add(fileArray[i]);
+                } catch (_) {}
+            }
+            const specDt = buildSpecDropDataTransfer(dt, fileArray);
+            const reactCandidates = findReactDropTargets();
+            const onDropCandidates = reactCandidates.filter(function (c) { return c.hasOnDrop; });
+            console.warn('[FocusGram DM-NF] dispatchDmDropFiles files=' + fileArray.length + ', reactCandidates=' + reactCandidates.length + ', onDrop=' + onDropCandidates.length);
+
+            if (onDropCandidates.length > 0) {
+                const candidate = onDropCandidates[0];
+                try {
+                    if (typeof candidate.props.onDragEnter === 'function') {
+                        candidate.props.onDragEnter(makeSyntheticReactDropEvent('dragenter', specDt, dt, candidate.el));
+                    }
+                    if (typeof candidate.props.onDragOver === 'function') {
+                        candidate.props.onDragOver(makeSyntheticReactDropEvent('dragover', specDt, dt, candidate.el));
+                    }
+                    setTimeout(function () {
+                        try {
+                            const refreshed = findReactDropTargets().filter(function (c) { return c.hasOnDrop; })[0] || candidate;
+                            if (typeof refreshed.props.onDragOver === 'function') {
+                                refreshed.props.onDragOver(makeSyntheticReactDropEvent('dragover', specDt, dt, refreshed.el));
+                            }
+                            refreshed.props.onDrop(makeSyntheticReactDropEvent('drop', specDt, dt, refreshed.el));
+                            console.warn('[FocusGram DM-NF] Invoked React onDrop cleanly');
+                            if (typeof refreshed.props.onDragLeave === 'function') {
+                                refreshed.props.onDragLeave(makeSyntheticReactDropEvent('dragleave', specDt, dt, refreshed.el));
+                            }
+                        } catch (errD) {
+                            console.warn('[FocusGram DM-NF] React onDrop threw:', errD && errD.message);
+                        }
+                    }, 45);
+                    return;
+                } catch (errE) {
+                    console.warn('[FocusGram DM-NF] React onDragEnter/Over threw:', errE && errE.message);
+                }
+            }
+
+            const initialTarget = findDmDropTarget();
+            if (!initialTarget) return;
+
+            try {
+                initialTarget.dispatchEvent(createSyntheticDragEvent('dragenter', dt, initialTarget));
+                initialTarget.dispatchEvent(createSyntheticDragEvent('dragover', dt, initialTarget));
+            } catch (_) {}
+
+            setTimeout(function () {
+                const overlay = document.querySelector('[data-fg-dm-dropzone], main [aria-label*="drop" i], div[role="presentation"] [aria-label*="drop" i]');
+                const dropTarget = (overlay && !overlay.closest('[role="textbox"]')) ? overlay : (findDmDropTarget() || initialTarget);
+                let handled = false;
+                try {
+                    dropTarget.dispatchEvent(createSyntheticDragEvent('dragover', dt, dropTarget));
+                    const dropEvt = createSyntheticDragEvent('drop', dt, dropTarget);
+                    handled = !dropTarget.dispatchEvent(dropEvt) || dropEvt.defaultPrevented;
+                } catch (_) {}
+
+                const mainEl = document.querySelector('main') || document.body;
+                if (!handled && mainEl && mainEl !== dropTarget) {
+                    try {
+                        mainEl.dispatchEvent(createSyntheticDragEvent('dragenter', dt, mainEl));
+                        mainEl.dispatchEvent(createSyntheticDragEvent('dragover', dt, mainEl));
+                        const mainDrop = createSyntheticDragEvent('drop', dt, mainEl);
+                        handled = !mainEl.dispatchEvent(mainDrop) || mainDrop.defaultPrevented;
+                    } catch (_) {}
+                }
+
+                if (!handled) {
+                    try {
+                        document.dispatchEvent(createSyntheticDragEvent('dragenter', dt, mainEl));
+                        document.dispatchEvent(createSyntheticDragEvent('dragover', dt, mainEl));
+                        const docDrop = createSyntheticDragEvent('drop', dt, mainEl);
+                        handled = !document.dispatchEvent(docDrop) || docDrop.defaultPrevented;
+                    } catch (_) {}
+                }
+
+                if (!handled) {
+                    try {
+                        const textbox = document.querySelector('main [role="textbox"], [role="textbox"], main textarea');
+                        if (textbox) {
+                            const pasteEvt = new ClipboardEvent('paste', {
+                                bubbles: true,
+                                cancelable: true,
+                                clipboardData: dt
+                            });
+                            handled = !textbox.dispatchEvent(pasteEvt) || pasteEvt.defaultPrevented;
+                        }
+                    } catch (_) {}
+                }
+
+                if (!handled) {
+                    try {
+                        const igInput = document.querySelector('main input[type="file"]:not(#fg-dm-hidden-file-input), form input[type="file"]:not(#fg-dm-hidden-file-input), input[type="file"]:not(#fg-dm-hidden-file-input)');
+                        if (igInput && dt.files && dt.files.length > 0) {
+                            igInput.files = dt.files;
+                            igInput.dispatchEvent(new Event('change', { bubbles: true }));
+                            console.warn('[FocusGram DM-NF] Mirrored ' + fileArray.length + ' file(s) to composer input[type="file"]');
+                        }
+                    } catch (_) {}
+                }
+            }, 65);
+        }
+
+        if (typeof window.__fgDispatchDmDropFiles !== 'function') {
+            window.__fgDispatchDmDropFiles = dispatchDmDropFiles;
+        }
+
+        function ensureDmHiddenFileInput() {
+            let hiddenInput = document.getElementById('fg-dm-hidden-file-input');
+            if (hiddenInput) {
+                if (hiddenInput.getAttribute('accept') !== '*/*') {
+                    hiddenInput.setAttribute('accept', '*/*');
+                }
+                return hiddenInput;
+            }
+            hiddenInput = document.createElement('input');
+            hiddenInput.id = 'fg-dm-hidden-file-input';
+            hiddenInput.type = 'file';
+            hiddenInput.multiple = true;
+            hiddenInput.setAttribute('accept', '*/*');
+            hiddenInput.style.cssText = 'position:fixed!important;left:0!important;top:0!important;width:1px!important;height:1px!important;opacity:0.01!important;pointer-events:none!important;z-index:-1!important;';
+            const host = document.body || document.documentElement;
+            if (host) host.appendChild(hiddenInput);
+            return hiddenInput;
+        }
+
+        window.__fgTriggerDmDropPicker = function () {
+            if (!isDirectChatRoute() || !isDmExtendedFileUploadEnabled()) return false;
+            const hiddenInput = ensureDmHiddenFileInput();
+            if (!hiddenInput) return false;
+            hiddenInput.value = '';
+            hiddenInput.click();
+            return true;
+        };
+
+        ensureDmHiddenFileInput();
+
+        // Defer #fg-dm-attach-btn clicks cleanly to native <label for="fg-dm-hidden-file-input">
+        // or fallback programmatically only when clicked element is not a <label>.
+        document.addEventListener('click', function (e) {
+            const target = e.target;
+            const attachBtn = target && target.closest ? target.closest('#fg-dm-attach-btn, [data-fg-dm-attach-btn="1"]') : null;
+            if (!attachBtn || attachBtn.tagName === 'LABEL') return;
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            window.__fgTriggerDmDropPicker();
+        }, true);
+
+        document.addEventListener('focusgram:trigger-dm-file-picker', function () {
+            window.__fgTriggerDmDropPicker();
+        });
+
+        // Fallback handler only if focusgram_content's MAIN-WORLD drop dispatcher hasn't handled it
+        document.addEventListener('change', function (e) {
+            const target = e.target;
+            if (!target || target.tagName !== 'INPUT' || target.type !== 'file') return;
+            if (target.id === 'fg-dm-hidden-file-input') {
+                if (target.dataset.fgHandledChange === '1') return;
+                const hiddenFiles = target.files ? Array.from(target.files) : [];
+                console.warn('[FocusGram DM-NF] #fg-dm-hidden-file-input change caught in native_feel.js, files=' + hiddenFiles.length);
+                target.dataset.fgHandledChange = '1';
+                if (hiddenFiles.length > 0) {
+                    if (typeof window.__fgDispatchDmDropFiles === 'function') {
+                        window.__fgDispatchDmDropFiles(hiddenFiles);
+                    } else {
+                        dispatchDmDropFiles(hiddenFiles);
+                    }
+                }
+                setTimeout(function () {
+                    try { target.value = ''; } catch (_) {}
+                    try { delete target.dataset.fgHandledChange; } catch (_) {}
+                }, 250);
+                return;
+            }
+            if (!isDirectChatRoute() || !isDmExtendedFileUploadEnabled()) return;
+            const files = target.files ? Array.from(target.files) : [];
+            if (!files.length) return;
+            const hasNonVisual = files.some(function (f) {
+                const t = (f.type || '').toLowerCase();
+                return !t || (!t.startsWith('image/') && !t.startsWith('video/'));
+            });
+            if (hasNonVisual) {
+                e.stopImmediatePropagation();
+                e.preventDefault();
+                try { target.value = ''; } catch (_) {}
+                if (typeof window.__fgDispatchDmDropFiles === 'function') {
+                    window.__fgDispatchDmDropFiles(files);
+                } else {
+                    dispatchDmDropFiles(files);
+                }
+            }
+        }, true);
+
         // Patch any existing inputs immediately
-        document.querySelectorAll('input[type="file"]').forEach(patchInput);
+        window.__fgPatchDmFileInputs();
+
+        if (window.__fgFileInputsEnhanced) return;
+        window.__fgFileInputsEnhanced = true;
 
         // Intercept pointer/click before it triggers onFilePrompt to guarantee accept attribute is expanded
         document.addEventListener('pointerdown', function(e) {
             const target = e.target;
             if (!target) return;
             const trigger = target.closest('button, [role="button"], a, div[role="menuitem"], label');
+            const ownForm = trigger ? trigger.closest('form') : null;
+            const formInput = (ownForm && ownForm.querySelectorAll('button, [role="button"], a[href]').length <= 1)
+                ? ownForm.querySelector('input[type="file"]')
+                : null;
             const fileInput = (target.tagName === 'INPUT' && target.type === 'file') ? target :
-                              (trigger ? (trigger.querySelector('input[type="file"]') || (trigger.parentElement ? trigger.parentElement.querySelector('input[type="file"]') : null)) : null);
+                              (trigger ? (trigger.querySelector('input[type="file"]') || formInput) : null);
             if (fileInput) {
                 patchInput(fileInput);
             }
@@ -835,18 +1255,40 @@
     }
 
     function setupMediaUploadBridge() {
-        // Ensures user taps on Instagram media upload triggers (Story +, Post +, DMs photo, Profile photo)
-        // reliably trigger the underlying input[type="file"] element.
+        if (window.__fgMediaUploadBridgeInitialized) return;
+        window.__fgMediaUploadBridgeInitialized = true;
+
+        // Only forward taps to an input[type="file"] owned by the tapped upload control.
+        // Never walk up to trigger.parentElement: the home Stories tray places "Your story"'s
+        // file input inside the shared tray parent, so checking siblings hijacks taps on
+        // other users' stories into the upload picker.
         document.addEventListener('click', function(e) {
             const target = e.target;
             if (!target) return;
             if (target.tagName === 'INPUT' && target.type === 'file') return;
 
             const trigger = target.closest('button, [role="button"], a, div[role="menuitem"], label');
-            if (!trigger) return;
+            if (!trigger || trigger.tagName === 'LABEL') return;
 
-            const fileInput = trigger.querySelector('input[type="file"]') ||
-                              (trigger.parentElement ? trigger.parentElement.querySelector('input[type="file"]') : null);
+            const ariaLabel = trigger.getAttribute('aria-label') || '';
+            if (trigger.matches('a[href*="/stories/"]') ||
+                trigger.querySelector('a[href*="/stories/"], [aria-label*="Story by" i]') ||
+                /story\s+by/i.test(ariaLabel)) {
+                return;
+            }
+            if (trigger.querySelectorAll('button, [role="button"], a[href]').length > 1) {
+                return;
+            }
+
+            let fileInput = trigger.querySelector('input[type="file"]');
+            if (!fileInput) {
+                const ownForm = trigger.closest('form');
+                if (ownForm &&
+                    ownForm.querySelectorAll('button, [role="button"], a[href]').length <= 1 &&
+                    !ownForm.querySelector('a[href*="/stories/"], [aria-label*="Story by" i]')) {
+                    fileInput = ownForm.querySelector('input[type="file"]');
+                }
+            }
 
             if (fileInput && fileInput !== target) {
                 try {
@@ -1219,6 +1661,9 @@
             cleanupBioStylist();
         } else if (cfg.customBioFontsEnabled === true) {
             checkAndMountBioStylist();
+        }
+        if (typeof window.__fgPatchDmFileInputs === 'function') {
+            window.__fgPatchDmFileInputs();
         }
     }
 

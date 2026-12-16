@@ -18,6 +18,15 @@
     // Only execute in the top-level browsing context
     if (window !== window.top) return;
 
+    const _rawConsole = window.console;
+    const console = {
+        log: function () { if (window.__FG_DEBUG__ === true && _rawConsole && _rawConsole.log) _rawConsole.log.apply(_rawConsole, arguments); },
+        debug: function () { if (window.__FG_DEBUG__ === true && _rawConsole && _rawConsole.debug) _rawConsole.debug.apply(_rawConsole, arguments); },
+        info: function () { if (window.__FG_DEBUG__ === true && _rawConsole && _rawConsole.info) _rawConsole.info.apply(_rawConsole, arguments); },
+        warn: function () { if (_rawConsole && _rawConsole.warn) _rawConsole.warn.apply(_rawConsole, arguments); },
+        error: function () { if (_rawConsole && _rawConsole.error) _rawConsole.error.apply(_rawConsole, arguments); }
+    };
+
     // Track previously reported message states in memory to avoid redundant notification spam.
     // Permanent per-thread deduplication ensures we never re-ping for the same message state.
     const DUP_TTL_MS = 86400000; // 24 hours retention window constant
@@ -590,6 +599,7 @@
         }
 
         const chatsContainer = document.querySelector('div[aria-label="Chats"], div[aria-label="Messages"], div[role="list"], main') || document.body;
+        if (!chatsContainer) return false;
         // Current Instagram inbox rows are often role=button divs with no /direct/t/
         // anchor at all. Scan anchors and rows together instead of using rows only when
         // no anchor happens to exist elsewhere in the inbox.

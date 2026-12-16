@@ -60,6 +60,7 @@ import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Fingerprint
+import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
@@ -161,6 +162,7 @@ fun SettingsScreen(
     inputSettings: FocusSettings? = null,
     onBack: () -> Unit,
     onNavigateReelsHistory: () -> Unit,
+    onNavigateFollowInsights: () -> Unit = {},
     onNavigateScreenTime: () -> Unit,
     onNavigateAppLock: () -> Unit,
     onWatchAd: () -> Unit = {},
@@ -585,6 +587,7 @@ fun SettingsScreen(
                     onNavigateAppLock = onNavigateAppLock,
                     onNavigateScreenTime = onNavigateScreenTime,
                     onNavigateReelsHistory = onNavigateReelsHistory,
+                    onNavigateFollowInsights = onNavigateFollowInsights,
                     onWatchAd = onWatchAd,
                     onShowLegal = { showLegalDialog = true },
                     onShowAbout = { showAboutDialog = true },
@@ -740,6 +743,7 @@ private fun MainSettingsContent(
     onNavigateAppLock: () -> Unit,
     onNavigateScreenTime: () -> Unit,
     onNavigateReelsHistory: () -> Unit,
+    onNavigateFollowInsights: () -> Unit = {},
     onWatchAd: () -> Unit,
     onShowLegal: () -> Unit,
     onShowAbout: () -> Unit,
@@ -1015,6 +1019,14 @@ private fun MainSettingsContent(
                     icon = Icons.Default.History,
                     iconBgColor = IOSBlue,
                     onClick = onNavigateReelsHistory,
+                    showDivider = true
+                )
+                IOSSettingsRow(
+                    title = "Follow Insights",
+                    subtitle = "Track follower & following changes locally on-device",
+                    icon = Icons.Default.Group,
+                    iconBgColor = IOSPurple,
+                    onClick = onNavigateFollowInsights,
                     showDivider = false
                 )
             }
@@ -1757,6 +1769,16 @@ private fun ExtrasSubpage(
                         isDependent = true
                     )
                 }
+
+                IOSSettingsRow(
+                    title = "Extended DM File Uploads",
+                    subtitle = "Upload documents, audio, fonts, e-books, code & archives in DMs",
+                    icon = Icons.Default.Edit,
+                    iconBgColor = IOSTeal,
+                    checked = settings.dmExtendedFileUploadEnabled,
+                    onCheckedChange = { enabled -> scope.launch { repository.setDmExtendedFileUploadEnabled(enabled) } },
+                    showDivider = true
+                )
 
                 IOSSettingsRow(
                     title = "Custom Bio Fonts",

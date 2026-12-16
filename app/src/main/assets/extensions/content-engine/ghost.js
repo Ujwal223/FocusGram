@@ -1,4 +1,12 @@
 (() => {
+  var _rawConsole = window.console;
+  var console = {
+    log: function () { if (window.__FG_DEBUG__ === true && _rawConsole && _rawConsole.log) _rawConsole.log.apply(_rawConsole, arguments); },
+    debug: function () { if (window.__FG_DEBUG__ === true && _rawConsole && _rawConsole.debug) _rawConsole.debug.apply(_rawConsole, arguments); },
+    info: function () { if (window.__FG_DEBUG__ === true && _rawConsole && _rawConsole.info) _rawConsole.info.apply(_rawConsole, arguments); },
+    warn: function () { if (_rawConsole && _rawConsole.warn) _rawConsole.warn.apply(_rawConsole, arguments); },
+    error: function () { if (_rawConsole && _rawConsole.error) _rawConsole.error.apply(_rawConsole, arguments); }
+  };
   // src/settings/defaults.js
   var FREE_PRIVACY_SETTING_KEYS = Object.freeze([
     "igTyping",

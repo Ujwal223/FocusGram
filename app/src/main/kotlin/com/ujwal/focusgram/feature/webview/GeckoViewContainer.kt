@@ -90,6 +90,7 @@ fun GeckoViewContainer(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.MATCH_PARENT
                     )
+                    coverUntilFirstPaint(android.graphics.Color.BLACK)
                     setSession(sessionManager.session)
                 }
             },
