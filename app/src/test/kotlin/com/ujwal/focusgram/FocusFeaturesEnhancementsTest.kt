@@ -156,7 +156,7 @@ class FocusFeaturesEnhancementsTest {
 
     @Test
     fun testStrictGatePrioritySequenceInFocusGramApp() {
-        val source = getFile("src/main/kotlin/com/ujwal/focusgram/ui/FocusGramApp.kt").readText()
+        val source = getFile("src/main/kotlin/com/ujwal/focusgram/app/shell/FocusGramApp.kt").readText()
         // Priority: AppLOCK -> Daily limit reached -> Session Exhausted -> Cooldown -> Breathe Gate -> Effort Friction challenge -> Set your intention
         val lockIdx = source.indexOf("if (shouldShowLock)")
         val dailyLimitIdx = source.indexOf("if (isDailyLimitExhausted && destination != AppDestination.ADSTERRA_REWARDED)")
@@ -184,7 +184,7 @@ class FocusFeaturesEnhancementsTest {
 
     @Test
     fun testSubpageBackNavigationAlwaysReturnsToSettings() {
-        val source = getFile("src/main/kotlin/com/ujwal/focusgram/ui/FocusGramApp.kt").readText()
+        val source = getFile("src/main/kotlin/com/ujwal/focusgram/app/shell/FocusGramApp.kt").readText()
         assertTrue("BackHandler must route subpages to SETTINGS",
             source.contains("destination in listOf(") &&
             source.contains("AppDestination.APP_LOCK_SETTINGS") &&
@@ -341,7 +341,7 @@ class FocusFeaturesEnhancementsTest {
 
     @Test
     fun testReelsTopBarWatchedCount() {
-        val appSource = getFile("src/main/kotlin/com/ujwal/focusgram/ui/FocusGramApp.kt").readText()
+        val appSource = getFile("src/main/kotlin/com/ujwal/focusgram/app/shell/FocusGramApp.kt").readText()
         assertTrue("FocusGramApp must pass reelsWatchedSessionCount directly to ReelsTopBar",
             appSource.contains("watchedCount = reelsWatchedSessionCount"))
 
@@ -630,7 +630,7 @@ class FocusFeaturesEnhancementsTest {
 
     @Test
     fun testActiveSessionPersistenceWiring() {
-        val appSource = getFile("src/main/kotlin/com/ujwal/focusgram/ui/FocusGramApp.kt").readText()
+        val appSource = getFile("src/main/kotlin/com/ujwal/focusgram/app/shell/FocusGramApp.kt").readText()
         assertTrue(
             "FocusGramApp must restore hasPassedSessionPicker from active session state",
             appSource.contains("initialSettings.activeSessionIsActive && initialSettings.activeSessionRemainingSeconds > 0")
@@ -732,7 +732,7 @@ class FocusFeaturesEnhancementsTest {
 
     @Test
     fun testSessionTimerPausesOnAppBackgroundingToPreventReset() {
-        val appSource = getFile("src/main/kotlin/com/ujwal/focusgram/ui/FocusGramApp.kt").readText()
+        val appSource = getFile("src/main/kotlin/com/ujwal/focusgram/app/shell/FocusGramApp.kt").readText()
         val mainActivitySource = getFile("src/main/kotlin/com/ujwal/focusgram/app/MainActivity.kt").readText()
 
         assertTrue(

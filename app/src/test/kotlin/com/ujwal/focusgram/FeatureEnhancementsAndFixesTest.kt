@@ -50,7 +50,7 @@ class FeatureEnhancementsAndFixesTest {
             contentEngineJs.contains("focusgram-clipboard://copy?text="))
         assertTrue("focusgram_content.js must send clipboard text directly to Android",
             contentEngineJs.contains("sendNativeMessage('focusgram', message)"))
-        val focusGramApp = getFile("src/main/kotlin/com/ujwal/focusgram/ui/FocusGramApp.kt").readText()
+        val focusGramApp = getFile("src/main/kotlin/com/ujwal/focusgram/app/shell/FocusGramApp.kt").readText()
         assertTrue("Main GeckoSession must install the native message delegate before loading Instagram",
             focusGramApp.contains("attachContentMessageDelegate(sessionManager.session)"))
         assertTrue("focusgram_content.js must bridge Clipboard API calls made by Instagram's page world",
@@ -109,7 +109,7 @@ class FeatureEnhancementsAndFixesTest {
         assertTrue("NavigationDelegate must block /stories under noStories",
             navDelegateFile.contains(".noStories") && navDelegateFile.contains("/stories"))
 
-        val appUiFile = getFile("src/main/kotlin/com/ujwal/focusgram/ui/FocusGramApp.kt").readText()
+        val appUiFile = getFile("src/main/kotlin/com/ujwal/focusgram/app/shell/FocusGramApp.kt").readText()
         assertTrue("FocusGramApp must intercept pending intents for blocked routes",
             appUiFile.contains("settings.noReels") &&
             appUiFile.contains("settings.noDMs") &&

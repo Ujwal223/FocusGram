@@ -1,4 +1,4 @@
-package com.ujwal.focusgram.ui
+package com.ujwal.focusgram.app.shell
 
 import android.app.Activity
 import android.net.Uri

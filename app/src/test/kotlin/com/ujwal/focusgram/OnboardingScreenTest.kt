@@ -36,8 +36,8 @@ class OnboardingScreenTest {
             onboardingSource.contains("onComplete: () -> Unit")
         )
 
-        val appFile = File("src/main/kotlin/com/ujwal/focusgram/ui/FocusGramApp.kt").let {
-            if (it.exists()) it else File("app/src/main/kotlin/com/ujwal/focusgram/ui/FocusGramApp.kt")
+        val appFile = File("src/main/kotlin/com/ujwal/focusgram/app/shell/FocusGramApp.kt").let {
+            if (it.exists()) it else File("app/src/main/kotlin/com/ujwal/focusgram/app/shell/FocusGramApp.kt")
         }
         val appSource = appFile.readText()
 
@@ -67,8 +67,8 @@ class OnboardingScreenTest {
             noticeSource.contains("\"Ok, fine\"")
         )
 
-        val appFile = File("src/main/kotlin/com/ujwal/focusgram/ui/FocusGramApp.kt").let {
-            if (it.exists()) it else File("app/src/main/kotlin/com/ujwal/focusgram/ui/FocusGramApp.kt")
+        val appFile = File("src/main/kotlin/com/ujwal/focusgram/app/shell/FocusGramApp.kt").let {
+            if (it.exists()) it else File("app/src/main/kotlin/com/ujwal/focusgram/app/shell/FocusGramApp.kt")
         }
         val appSource = appFile.readText()
         assertTrue(
@@ -79,8 +79,8 @@ class OnboardingScreenTest {
 
     @Test
     fun testGestureGuideGuaranteedOnFirstRunAndUpdated() {
-        val appFile = File("src/main/kotlin/com/ujwal/focusgram/ui/FocusGramApp.kt").let {
-            if (it.exists()) it else File("app/src/main/kotlin/com/ujwal/focusgram/ui/FocusGramApp.kt")
+        val appFile = File("src/main/kotlin/com/ujwal/focusgram/app/shell/FocusGramApp.kt").let {
+            if (it.exists()) it else File("app/src/main/kotlin/com/ujwal/focusgram/app/shell/FocusGramApp.kt")
         }
         val appSource = appFile.readText()
 

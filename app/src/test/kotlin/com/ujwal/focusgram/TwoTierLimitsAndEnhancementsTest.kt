@@ -80,7 +80,7 @@ class TwoTierLimitsAndEnhancementsTest {
 
     @Test
     fun testFocusGramAppPausesTimerOutsideMainWebview() {
-        val appSource = getFile("src/main/kotlin/com/ujwal/focusgram/ui/FocusGramApp.kt").readText()
+        val appSource = getFile("src/main/kotlin/com/ujwal/focusgram/app/shell/FocusGramApp.kt").readText()
         assertTrue("FocusGramApp must pause ticker when destination != MAIN_WEBVIEW",
             appSource.contains("destination == AppDestination.MAIN_WEBVIEW"))
         assertTrue("FocusGramApp must send pauseSession when destination != MAIN_WEBVIEW",
@@ -164,7 +164,7 @@ class TwoTierLimitsAndEnhancementsTest {
 
     @Test
     fun testTwoTierExtensionsArchitectureSeparation() {
-        val appSource = getFile("src/main/kotlin/com/ujwal/focusgram/ui/FocusGramApp.kt").readText()
+        val appSource = getFile("src/main/kotlin/com/ujwal/focusgram/app/shell/FocusGramApp.kt").readText()
 
         // Daily limit gate must be separate from Session Exhausted gate
         assertTrue("FocusGramApp must render DailyLimitGateScreen",
@@ -206,7 +206,7 @@ class TwoTierLimitsAndEnhancementsTest {
         val dailyGateSource = getFile("src/main/kotlin/com/ujwal/focusgram/pages/daily_limit_gate/DailyLimitGateScreen.kt").readText()
         val sessionGateSource = getFile("src/main/kotlin/com/ujwal/focusgram/pages/session_exhausted/SessionExhaustedScreen.kt").readText()
         val cooldownGateSource = getFile("src/main/kotlin/com/ujwal/focusgram/pages/cooldown_gate/CooldownGateScreen.kt").readText()
-        val appSource = getFile("src/main/kotlin/com/ujwal/focusgram/ui/FocusGramApp.kt").readText()
+        val appSource = getFile("src/main/kotlin/com/ujwal/focusgram/app/shell/FocusGramApp.kt").readText()
 
         assertTrue("DailyLimitGateScreen must define onDebugBypass parameter",
             dailyGateSource.contains("onDebugBypass: (() -> Unit)? = null"))
@@ -238,7 +238,7 @@ class TwoTierLimitsAndEnhancementsTest {
     @Test
     fun testDebugMenuInSettingsScreen() {
         val settingsSource = getFile("src/main/kotlin/com/ujwal/focusgram/pages/settings/SettingsScreen.kt").readText()
-        val appSource = getFile("src/main/kotlin/com/ujwal/focusgram/ui/FocusGramApp.kt").readText()
+        val appSource = getFile("src/main/kotlin/com/ujwal/focusgram/app/shell/FocusGramApp.kt").readText()
         assertTrue("SettingsScreen must have DEVELOPER DIAGNOSTICS section",
             settingsSource.contains("DEVELOPER DIAGNOSTICS"))
         assertTrue("SettingsScreen must contain Debug Diagnostics Menu row",

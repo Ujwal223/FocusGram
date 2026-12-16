@@ -81,7 +81,7 @@ class AuthNavBarSuppressionTest {
 
     @Test
     fun testFocusGramAppEnforcesAuthCheck() {
-        val content = getFile("src/main/kotlin/com/ujwal/focusgram/ui/FocusGramApp.kt").readText()
+        val content = getFile("src/main/kotlin/com/ujwal/focusgram/app/shell/FocusGramApp.kt").readText()
 
         assertTrue(
             "FocusGramApp must check !isAuthPage && isUserAuthenticated before rendering NativeBottomNavBar",

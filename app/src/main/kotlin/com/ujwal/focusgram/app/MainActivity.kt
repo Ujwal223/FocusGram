@@ -10,7 +10,7 @@ import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import com.ujwal.focusgram.core.ui.theme.FocusGramTheme
-import com.ujwal.focusgram.ui.FocusGramApp
+import com.ujwal.focusgram.app.shell.FocusGramApp
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
