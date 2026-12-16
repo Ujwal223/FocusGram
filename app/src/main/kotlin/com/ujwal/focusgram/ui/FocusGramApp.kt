@@ -123,7 +123,7 @@ import com.ujwal.focusgram.pages.debug_menu.DebugMenuScreen
 import com.ujwal.focusgram.features.followtracker.ActiveFollowScanState
 import com.ujwal.focusgram.features.followtracker.FollowDiffResult
 import com.ujwal.focusgram.features.followtracker.FollowDiffResultsSheet
-import com.ujwal.focusgram.features.followtracker.FollowInsightsScreen
+import com.ujwal.focusgram.pages.follow_insights.FollowInsightsScreen
 import com.ujwal.focusgram.features.followtracker.FollowTrackerBar
 import com.ujwal.focusgram.features.followtracker.FollowTrackerRepository
 import com.ujwal.focusgram.features.followtracker.FollowUserSnapshot
