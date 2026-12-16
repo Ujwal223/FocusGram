@@ -16,7 +16,7 @@ class GeckoRuntimeManager private constructor(context: Context) {
 
     val runtime: GeckoRuntime
     val extensionManager: ExtensionManager
-    val reelHistory: com.ujwal.focusgram.feature.history.ReelHistory
+    val reelHistory: com.ujwal.focusgram.features.history.ReelHistory
 
     init {
         val appContext = context.applicationContext
@@ -47,7 +47,7 @@ class GeckoRuntimeManager private constructor(context: Context) {
         Log.i(TAG, "Initializing Mozilla GeckoRuntime with strict privacy & WebExtension runtime...")
         runtime = GeckoRuntime.create(appContext, runtimeSettings)
         extensionManager = ExtensionManager(runtime)
-        reelHistory = com.ujwal.focusgram.feature.history.ReelHistory(
+        reelHistory = com.ujwal.focusgram.features.history.ReelHistory(
             file = java.io.File(appContext.filesDir, "reel_history.json"),
             minRewatchIntervalMs = 30_000L
         )
@@ -66,7 +66,7 @@ class GeckoRuntimeManager private constructor(context: Context) {
                     if (ext != null) {
                         android.os.Handler(android.os.Looper.getMainLooper()).post {
                             runtime.webExtensionController.enable(ext, org.mozilla.geckoview.WebExtensionController.EnableSource.USER)
-                            ext.setMessageDelegate(com.ujwal.focusgram.feature.history.ReelMessageDelegate(reelHistory), "reelhistory")
+                            ext.setMessageDelegate(com.ujwal.focusgram.features.history.ReelMessageDelegate(reelHistory), "reelhistory")
                         }
                     }
                     Log.d(TAG, "✓ Reel history WebExtension installed and delegate registered")

@@ -45,7 +45,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
-import com.ujwal.focusgram.feature.history.ReelHistory
+import com.ujwal.focusgram.features.history.ReelHistory
 import com.ujwal.focusgram.core.utils.TimeFormatters
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier

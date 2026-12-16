@@ -1,4 +1,4 @@
-package com.ujwal.focusgram.feature.history
+package com.ujwal.focusgram.features.history
 
 import org.json.JSONObject
 import org.mozilla.geckoview.GeckoResult

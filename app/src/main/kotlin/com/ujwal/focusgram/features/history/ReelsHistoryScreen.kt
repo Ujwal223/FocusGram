@@ -1,4 +1,4 @@
-package com.ujwal.focusgram.feature.history
+package com.ujwal.focusgram.features.history
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border

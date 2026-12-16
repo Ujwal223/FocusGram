@@ -1,4 +1,4 @@
-package com.ujwal.focusgram.feature.history
+package com.ujwal.focusgram.features.history
 
 import com.ujwal.focusgram.core.database.ReelsHistoryDao
 import com.ujwal.focusgram.core.database.ReelsHistoryItem

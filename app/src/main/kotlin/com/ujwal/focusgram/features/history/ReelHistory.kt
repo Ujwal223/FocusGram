@@ -1,4 +1,4 @@
-package com.ujwal.focusgram.feature.history
+package com.ujwal.focusgram.features.history
 
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow

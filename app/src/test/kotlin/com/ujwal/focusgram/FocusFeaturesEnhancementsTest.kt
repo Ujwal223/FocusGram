@@ -653,7 +653,7 @@ class FocusFeaturesEnhancementsTest {
         val tempFile = File.createTempFile("reel_history_test", ".json")
         tempFile.deleteOnExit()
 
-        val history = com.ujwal.focusgram.feature.history.ReelHistory(tempFile)
+        val history = com.ujwal.focusgram.features.history.ReelHistory(tempFile)
         assertEquals(0, history.sessionCount.value)
 
         // Simulate watching 3 unique reels
@@ -666,7 +666,7 @@ class FocusFeaturesEnhancementsTest {
         assertEquals(3, savedCodes.size)
 
         // Simulate app restart / new ReelHistory instance restoring session
-        val restoredHistory = com.ujwal.focusgram.feature.history.ReelHistory(tempFile)
+        val restoredHistory = com.ujwal.focusgram.features.history.ReelHistory(tempFile)
         assertEquals(0, restoredHistory.sessionCount.value)
 
         restoredHistory.restoreSession(savedCodes, 3)
@@ -746,7 +746,7 @@ class FocusFeaturesEnhancementsTest {
 
     @Test
     fun testReelsHistoryClearDialogOptions() {
-        val historyScreenSource = getFile("src/main/kotlin/com/ujwal/focusgram/feature/history/ReelsHistoryScreen.kt").readText()
+        val historyScreenSource = getFile("src/main/kotlin/com/ujwal/focusgram/features/history/ReelsHistoryScreen.kt").readText()
         assertTrue(
             "ReelsHistoryScreen must present clear options for Today, 3 Days, Last Week, This Month, and All History",
             historyScreenSource.contains("ClearOptionRow(\n                        label = \"Today\"") ||
