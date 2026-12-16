@@ -260,7 +260,7 @@ fun FocusGramApp() {
     }
     var isAppInForeground by remember { mutableStateOf(true) }
     var destination by rememberSaveable { mutableStateOf(AppDestination.MAIN_WEBVIEW) }
-    var guideStep by rememberSaveable { mutableStateOf(com.ujwal.focusgram.feature.guide.GestureGuideStep.IDLE) }
+    var guideStep by rememberSaveable { mutableStateOf(com.ujwal.focusgram.features.guide.GestureGuideStep.IDLE) }
     val isViewingReels = destination == AppDestination.MAIN_WEBVIEW && currentUrl.lowercase().contains("/reel")
     val hasPin = remember { encryptedStorage.hasPin() }
     var isAppUnlocked by rememberSaveable { mutableStateOf(false) }
@@ -1184,15 +1184,15 @@ fun FocusGramApp() {
 
     LaunchedEffect(isUserAuthenticated, isAuthPage, isGateActive, isChatLockActive, settings.hasSeenGestureGuide, destination, isDmThread, isDmInbox, isModalActive, settings.minimalModeEnabled) {
         if (!isUserAuthenticated || isAuthPage || isGateActive || isChatLockActive) {
-            if (guideStep != com.ujwal.focusgram.feature.guide.GestureGuideStep.IDLE) {
-                guideStep = com.ujwal.focusgram.feature.guide.GestureGuideStep.IDLE
+            if (guideStep != com.ujwal.focusgram.features.guide.GestureGuideStep.IDLE) {
+                guideStep = com.ujwal.focusgram.features.guide.GestureGuideStep.IDLE
             }
             return@LaunchedEffect
         }
         if (!settings.hasSeenGestureGuide && destination == AppDestination.MAIN_WEBVIEW && !isDmThread && !isDmInbox && !isModalActive && !settings.minimalModeEnabled) {
-            if (guideStep == com.ujwal.focusgram.feature.guide.GestureGuideStep.IDLE) {
+            if (guideStep == com.ujwal.focusgram.features.guide.GestureGuideStep.IDLE) {
                 delay(800L)
-                guideStep = com.ujwal.focusgram.feature.guide.GestureGuideStep.DOUBLE_TAP_REFRESH
+                guideStep = com.ujwal.focusgram.features.guide.GestureGuideStep.DOUBLE_TAP_REFRESH
             }
         }
     }
@@ -1207,9 +1207,9 @@ fun FocusGramApp() {
     // Safety watchdog: If user visited Settings during guide and has now returned to MAIN_WEBVIEW, ensure guide completes
     LaunchedEffect(destination, guideStep, hasVisitedSettingsInGuide) {
         if (hasVisitedSettingsInGuide && destination == AppDestination.MAIN_WEBVIEW &&
-            (guideStep == com.ujwal.focusgram.feature.guide.GestureGuideStep.SETTINGS_WAIT ||
-             guideStep == com.ujwal.focusgram.feature.guide.GestureGuideStep.SETTINGS_PRESS_BACK)) {
-            guideStep = com.ujwal.focusgram.feature.guide.GestureGuideStep.COMPLETED
+            (guideStep == com.ujwal.focusgram.features.guide.GestureGuideStep.SETTINGS_WAIT ||
+             guideStep == com.ujwal.focusgram.features.guide.GestureGuideStep.SETTINGS_PRESS_BACK)) {
+            guideStep = com.ujwal.focusgram.features.guide.GestureGuideStep.COMPLETED
             settingsRepository.setHasSeenGestureGuide(true)
         }
     }
@@ -1266,9 +1266,9 @@ fun FocusGramApp() {
                 }
             }
             destination == AppDestination.SETTINGS -> {
-                if (guideStep == com.ujwal.focusgram.feature.guide.GestureGuideStep.SETTINGS_PRESS_BACK ||
-                    guideStep == com.ujwal.focusgram.feature.guide.GestureGuideStep.SETTINGS_WAIT) {
-                    guideStep = com.ujwal.focusgram.feature.guide.GestureGuideStep.COMPLETED
+                if (guideStep == com.ujwal.focusgram.features.guide.GestureGuideStep.SETTINGS_PRESS_BACK ||
+                    guideStep == com.ujwal.focusgram.features.guide.GestureGuideStep.SETTINGS_WAIT) {
+                    guideStep = com.ujwal.focusgram.features.guide.GestureGuideStep.COMPLETED
                     scope.launch { settingsRepository.setHasSeenGestureGuide(true) }
                 }
                 destination = AppDestination.MAIN_WEBVIEW
@@ -1587,13 +1587,13 @@ fun FocusGramApp() {
                         sessionManager.session.reload()
                     },
                     onDoubleTapTab = { tab ->
-                        if (guideStep == com.ujwal.focusgram.feature.guide.GestureGuideStep.DOUBLE_TAP_REFRESH) {
-                            guideStep = com.ujwal.focusgram.feature.guide.GestureGuideStep.LONG_PRESS_PROFILE
+                        if (guideStep == com.ujwal.focusgram.features.guide.GestureGuideStep.DOUBLE_TAP_REFRESH) {
+                            guideStep = com.ujwal.focusgram.features.guide.GestureGuideStep.LONG_PRESS_PROFILE
                         }
                     },
                     onProfileLongPress = {
-                        if (guideStep == com.ujwal.focusgram.feature.guide.GestureGuideStep.LONG_PRESS_PROFILE) {
-                            guideStep = com.ujwal.focusgram.feature.guide.GestureGuideStep.SETTINGS_WAIT
+                        if (guideStep == com.ujwal.focusgram.features.guide.GestureGuideStep.LONG_PRESS_PROFILE) {
+                            guideStep = com.ujwal.focusgram.features.guide.GestureGuideStep.SETTINGS_WAIT
                         }
                     },
                     modifier = Modifier.align(Alignment.BottomCenter)
@@ -1603,7 +1603,7 @@ fun FocusGramApp() {
             FollowTrackerBar(
                 visible = settings.followTrackerEnabled && parsedFollowRoute != null &&
                     !isKeyboardOrInputActive && !isChatLockActive &&
-                    guideStep == com.ujwal.focusgram.feature.guide.GestureGuideStep.IDLE &&
+                    guideStep == com.ujwal.focusgram.features.guide.GestureGuideStep.IDLE &&
                     destination == AppDestination.MAIN_WEBVIEW,
                 route = parsedFollowRoute,
                 isTracked = trackedTargetForRoute != null,
@@ -1777,9 +1777,9 @@ fun FocusGramApp() {
                                 repository = settingsRepository,
                                 inputSettings = settings,
                                 onBack = {
-                                    if (guideStep == com.ujwal.focusgram.feature.guide.GestureGuideStep.SETTINGS_PRESS_BACK ||
-                                        guideStep == com.ujwal.focusgram.feature.guide.GestureGuideStep.SETTINGS_WAIT) {
-                                        guideStep = com.ujwal.focusgram.feature.guide.GestureGuideStep.COMPLETED
+                                    if (guideStep == com.ujwal.focusgram.features.guide.GestureGuideStep.SETTINGS_PRESS_BACK ||
+                                        guideStep == com.ujwal.focusgram.features.guide.GestureGuideStep.SETTINGS_WAIT) {
+                                        guideStep = com.ujwal.focusgram.features.guide.GestureGuideStep.COMPLETED
                                         scope.launch { settingsRepository.setHasSeenGestureGuide(true) }
                                     }
                                     destination = AppDestination.MAIN_WEBVIEW
@@ -1987,7 +1987,7 @@ fun FocusGramApp() {
                                     scope.launch {
                                         settingsRepository.setHasSeenGestureGuide(false)
                                     }
-                                    guideStep = com.ujwal.focusgram.feature.guide.GestureGuideStep.DOUBLE_TAP_REFRESH
+                                    guideStep = com.ujwal.focusgram.features.guide.GestureGuideStep.DOUBLE_TAP_REFRESH
                                     destination = AppDestination.MAIN_WEBVIEW
                                 }
                             )
@@ -2273,11 +2273,11 @@ fun FocusGramApp() {
             }
 
             if (isUserAuthenticated && !isAuthPage && !isGateActive && !isChatLockActive && (destination == AppDestination.MAIN_WEBVIEW || destination == AppDestination.SETTINGS)) {
-                com.ujwal.focusgram.feature.guide.GestureGuideOverlay(
+                com.ujwal.focusgram.features.guide.GestureGuideOverlay(
                     currentStep = guideStep,
                     onStepAdvanced = { nextStep ->
                         guideStep = nextStep
-                        if (nextStep == com.ujwal.focusgram.feature.guide.GestureGuideStep.IDLE) {
+                        if (nextStep == com.ujwal.focusgram.features.guide.GestureGuideStep.IDLE) {
                             scope.launch { settingsRepository.setHasSeenGestureGuide(true) }
                         }
                     }

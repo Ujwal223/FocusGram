@@ -1,7 +1,7 @@
 package com.ujwal.focusgram
 
 import com.ujwal.focusgram.core.model.FocusSettings
-import com.ujwal.focusgram.feature.guide.GestureGuideStep
+import com.ujwal.focusgram.features.guide.GestureGuideStep
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

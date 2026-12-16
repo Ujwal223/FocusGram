@@ -1,4 +1,4 @@
-package com.ujwal.focusgram.feature.guide
+package com.ujwal.focusgram.features.guide
 
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.AnimatedVisibility
