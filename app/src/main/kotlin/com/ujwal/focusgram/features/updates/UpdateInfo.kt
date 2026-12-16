@@ -1,4 +1,4 @@
-package com.ujwal.focusgram.feature.update
+package com.ujwal.focusgram.features.updates
 
 /**
  * Encapsulates version metadata retrieved from the GitHub Releases API.

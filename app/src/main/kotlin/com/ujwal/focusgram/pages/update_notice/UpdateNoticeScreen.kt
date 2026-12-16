@@ -1,4 +1,4 @@
-package com.ujwal.focusgram.feature.update
+package com.ujwal.focusgram.pages.update_notice
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border

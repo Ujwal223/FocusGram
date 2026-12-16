@@ -49,8 +49,8 @@ class OnboardingScreenTest {
 
     @Test
     fun testUpdateNoticeScreenPresentsReloginNoticeAndOkButton() {
-        val noticeFile = File("src/main/kotlin/com/ujwal/focusgram/feature/update/UpdateNoticeScreen.kt").let {
-            if (it.exists()) it else File("app/src/main/kotlin/com/ujwal/focusgram/feature/update/UpdateNoticeScreen.kt")
+        val noticeFile = File("src/main/kotlin/com/ujwal/focusgram/pages/update_notice/UpdateNoticeScreen.kt").let {
+            if (it.exists()) it else File("app/src/main/kotlin/com/ujwal/focusgram/pages/update_notice/UpdateNoticeScreen.kt")
         }
         val noticeSource = noticeFile.readText()
 

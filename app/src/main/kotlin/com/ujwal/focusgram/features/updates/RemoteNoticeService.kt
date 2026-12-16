@@ -1,4 +1,4 @@
-package com.ujwal.focusgram.feature.notice
+package com.ujwal.focusgram.features.updates
 
 import android.content.Context
 import android.content.SharedPreferences

@@ -143,12 +143,12 @@ import com.ujwal.focusgram.feature.wellness.BreathGateScreen
 import com.ujwal.focusgram.feature.wellness.CooldownGateScreen
 import com.ujwal.focusgram.feature.wellness.EffortFrictionGate
 import com.ujwal.focusgram.feature.onboarding.OnboardingScreen
-import com.ujwal.focusgram.feature.update.UpdateBanner
-import com.ujwal.focusgram.feature.update.UpdateCheckResult
-import com.ujwal.focusgram.feature.update.UpdateCheckerService
-import com.ujwal.focusgram.feature.update.UpdateInfo
-import com.ujwal.focusgram.feature.notice.RemoteNotice
-import com.ujwal.focusgram.feature.notice.RemoteNoticeService
+import com.ujwal.focusgram.features.updates.UpdateBanner
+import com.ujwal.focusgram.features.updates.UpdateCheckResult
+import com.ujwal.focusgram.features.updates.UpdateCheckerService
+import com.ujwal.focusgram.features.updates.UpdateInfo
+import com.ujwal.focusgram.features.updates.RemoteNotice
+import com.ujwal.focusgram.features.updates.RemoteNoticeService
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -1317,7 +1317,7 @@ fun FocusGramApp() {
     }
 
     if (isUpdateNoticePending) {
-        com.ujwal.focusgram.feature.update.UpdateNoticeScreen(
+        com.ujwal.focusgram.pages.update_notice.UpdateNoticeScreen(
             onDismiss = {
                 scope.launch {
                     settingsRepository.setFirstRunCompleted()

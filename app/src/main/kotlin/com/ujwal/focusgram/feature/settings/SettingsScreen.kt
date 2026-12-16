@@ -107,9 +107,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.SystemUpdate
-import com.ujwal.focusgram.feature.update.UpdateCheckResult
-import com.ujwal.focusgram.feature.update.UpdateCheckerService
-import com.ujwal.focusgram.feature.update.UpdateInfo
+import com.ujwal.focusgram.features.updates.UpdateCheckResult
+import com.ujwal.focusgram.features.updates.UpdateCheckerService
+import com.ujwal.focusgram.features.updates.UpdateInfo
 import androidx.compose.material.icons.filled.Person
 import com.ujwal.focusgram.core.database.ScreenTimeDao
 import com.ujwal.focusgram.core.datastore.SettingsRepository
