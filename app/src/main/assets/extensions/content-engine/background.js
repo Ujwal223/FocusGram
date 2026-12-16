@@ -385,6 +385,9 @@ function connectNativePort() {
                     hydrateFollowAvatars(msg.targetKey || '', msg.checkedAt || 0, msg.items);
                     return;
                 }
+                if (msg.action === 'followTrackerReset' || msg.action === 'followTrackerReload') {
+                    followListCache.clear();
+                }
                 if (msg.revealMode) {
                     cachedSettings.unblurMode = msg.revealMode;
                 }

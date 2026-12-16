@@ -301,24 +301,6 @@
             `;
         }
 
-        if (config.hideNotesTray) {
-            css += `
-                div.x1c4vz4f:has(div[role="presentation"][data-interactable] ul),
-                div.x1c4vz4f:has(ul),
-                div[role="presentation"][data-interactable]:has(ul),
-                div:has(> div > div > ul:has(li .xsnw5ke)),
-                div[data-fg-notes-tray="true"] {
-                    display: none !important;
-                    visibility: hidden !important;
-                    height: 0 !important;
-                    min-height: 0 !important;
-                    max-height: 0 !important;
-                    overflow: hidden !important;
-                    margin: 0 !important;
-                    padding: 0 !important;
-                }
-            `;
-        }
 
         css += `
             :root {
@@ -393,18 +375,108 @@
         styleEl.textContent = css;
     }
 
+    function isDirectInboxPath(path) {
+        const p = (path || '').toLowerCase();
+        return p === '/direct' || p === '/direct/' || p === '/direct/inbox' || p.startsWith('/direct/inbox/');
+    }
+
+    function isSafeNotesTrayContainer(el) {
+        if (!el || el === document.body || el === document.documentElement) return false;
+        if (/^(MAIN|NAV|HEADER|ARTICLE|FORM)$/.test(el.tagName) || el.id === 'react-root') return false;
+        if (/^(main|grid|feed|tablist|banner|navigation)$/.test(el.getAttribute('role') || '')) return false;
+        if (el.closest('[role="dialog"], [aria-modal="true"], article, form, [role="tablist"]')) return false;
+        if (el.querySelector('main, nav, header, [role="navigation"], [role="banner"], [role="dialog"], [aria-modal="true"], article, form, [role="textbox"], textarea, input, [role="tablist"], [role="tab"], a[href*="/direct/t/"], [role="row"], [role="grid"], div[role="button"] abbr, div[role="button"] time, div[role="listitem"] span[title]')) return false;
+        const rect = el.getBoundingClientRect();
+        return !rect || rect.height <= 260;
+    }
+
+    function restoreNotesTrayElement(el) {
+        if (!el) return;
+        el.removeAttribute('data-fg-notes-tray');
+        ['display', 'visibility', 'height', 'min-height', 'max-height', 'overflow', 'margin', 'padding'].forEach(k => el.style.removeProperty(k));
+    }
+
+    function restoreNotesTray() {
+        document.querySelectorAll('[data-fg-notes-tray="true"]').forEach(restoreNotesTrayElement);
+    }
+
+    function isLikelyNotesList(el) {
+        if (!el || !isSafeNotesTrayContainer(el)) return false;
+        if (el.querySelector('.xsnw5ke, [data-testid*="note" i], [aria-label*="note" i]')) return true;
+        const items = el.querySelectorAll('li, [role="listitem"]');
+        for (let i = 0; i < items.length; i++) {
+            if (/^(?:your\s+note|leave\s+a\s+note|add\s+a\s+note|note\.\.\.)/i.test((items[i].textContent || '').trim())) return true;
+        }
+        return !!el.closest('div[role="presentation"][data-interactable]') && !!el.querySelector('img');
+    }
+
+    function isBenignNotesSibling(sibling) {
+        if (!sibling) return true;
+        if (sibling.querySelector('a[href], img, input, textarea, [role="row"], [role="tab"], [role="tablist"], [role="textbox"], [role="progressbar"], [aria-busy="true"], div[role="button"] abbr, div[role="button"] time, div[role="listitem"] span[title], article')) return false;
+        if (sibling.children && sibling.children.length > 2) return false;
+        const rect = sibling.getBoundingClientRect ? sibling.getBoundingClientRect() : null;
+        if (rect && rect.height > 44) return false;
+        return (sibling.textContent || '').trim().length <= 20;
+    }
+
+    function resolveNotesTrayContainer(seed) {
+        if (!seed) return null;
+        const presentation = seed.closest('div[role="presentation"][data-interactable]');
+        let container = presentation || seed.closest('ul, [role="list"]');
+        let maxClimb = presentation ? 2 : 4;
+        if (!container) {
+            let parent = seed.parentElement;
+            while (parent && isSafeNotesTrayContainer(parent)) {
+                const rect = parent.getBoundingClientRect();
+                if (rect.height >= 48 && rect.height <= 250 && parent.querySelector('img')) container = parent;
+                parent = parent.parentElement;
+            }
+            maxClimb = 2;
+        }
+        if (!container || !isSafeNotesTrayContainer(container)) return null;
+        let climbed = 0;
+        while (climbed < maxClimb && container.parentElement && isSafeNotesTrayContainer(container.parentElement)) {
+            const parent = container.parentElement;
+            const children = Array.from(parent.children || []);
+            if (!children.every(child => child === container || isBenignNotesSibling(child))) break;
+            container = parent;
+            climbed++;
+        }
+        return container;
+    }
+
+    function syncNotesTrayVisibility(enabled) {
+        const path = (window.location.pathname || '').toLowerCase();
+        const inbox = isDirectInboxPath(path);
+        document.documentElement.toggleAttribute('data-fg-direct', path.startsWith('/direct'));
+        document.documentElement.toggleAttribute('data-fg-direct-inbox', inbox);
+        if (!enabled || !inbox) { restoreNotesTray(); return; }
+        document.querySelectorAll('[data-fg-notes-tray="true"]').forEach(el => {
+            if (!isSafeNotesTrayContainer(el)) restoreNotesTrayElement(el);
+        });
+        const seen = new Set();
+        const addContainer = seed => {
+            const container = resolveNotesTrayContainer(seed);
+            if (!container || seen.has(container)) return;
+            seen.add(container);
+            container.setAttribute('data-fg-notes-tray', 'true');
+            for (const [key, value] of Object.entries({display:'none', visibility:'hidden', height:'0px', minHeight:'0px', maxHeight:'0px', overflow:'hidden', margin:'0px', padding:'0px'})) {
+                container.style.setProperty(key.replace(/[A-Z]/g, m => '-' + m.toLowerCase()), value, 'important');
+            }
+        };
+        document.querySelectorAll('.xsnw5ke, [data-testid*="note" i]').forEach(addContainer);
+        document.querySelectorAll('div[role="presentation"][data-interactable] ul, ul, [role="list"]').forEach(el => { if (isLikelyNotesList(el)) addContainer(el); });
+        document.querySelectorAll('span, div, p').forEach(el => {
+            if (el.children.length) return;
+            const text = (el.textContent || '').trim();
+            if (text.length <= 24 && /^(?:your\s+note|leave\s+a\s+note|add\s+a\s+note|note\.\.\.)$/i.test(text)) addContainer(el);
+        });
+    }
+
     function scanDynamicDOM() {
         const config = window.__FOCUSGRAM_CONFIG__ || {};
         try {
-            if (config.hideNotesTray) {
-                const notesContainers = document.querySelectorAll('div.x1c4vz4f, div[role="presentation"][data-interactable]');
-                notesContainers.forEach(container => {
-                    if (container.querySelector('ul') || container.querySelector('.xsnw5ke')) {
-                        container.setAttribute('data-fg-notes-tray', 'true');
-                        container.style.setProperty('display', 'none', 'important');
-                    }
-                });
-            }
+            syncNotesTrayVisibility(!!config.hideNotesTray);
             if (config.noAds !== false) {
                 const SPONSORED_KW = ['sponsored', 'gesponsert', 'sponsorisé', 'sponsorise', 'publicidad', 'patrocinado', 'sponsorizzato', 'sponsrad', 'paid partnership', 'werbung', 'anuncio', 'werbeanzeige'];
                 const AD_CTA = ['shop now', 'install now', 'sign up', 'apply now', 'book now', 'order now', 'get offer'];

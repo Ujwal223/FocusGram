@@ -3461,7 +3461,7 @@
         if (/^(MAIN|NAV|HEADER|ARTICLE|FORM)$/.test(el.tagName) || el.id === 'react-root') return false;
         if (/^(main|grid|feed|tablist|banner|navigation)$/.test(el.getAttribute('role') || '')) return false;
         if (el.closest('[role="dialog"], [aria-modal="true"], article, form, [role="tablist"]')) return false;
-        if (el.querySelector('main, nav, header, [role="navigation"], [role="dialog"], article, form, [role="textbox"], textarea, input, [role="tablist"], a[href*="/direct/t/"], [role="row"], [role="grid"]')) return false;
+        if (el.querySelector('main, nav, header, [role="navigation"], [role="banner"], [role="dialog"], [aria-modal="true"], article, form, [role="textbox"], textarea, input, [role="tablist"], [role="tab"], a[href*="/direct/t/"], [role="row"], [role="grid"], div[role="button"] abbr, div[role="button"] time, div[role="listitem"] span[title]')) return false;
         const rect = el.getBoundingClientRect();
         return !rect || rect.height <= 260;
     }
@@ -3476,6 +3476,51 @@
         document.querySelectorAll('[data-fg-notes-tray="true"]').forEach(restoreNotesTrayElement);
     }
 
+    function isLikelyNotesList(el) {
+        if (!el || !isSafeNotesTrayContainer(el)) return false;
+        if (el.querySelector('.xsnw5ke, [data-testid*="note" i], [aria-label*="note" i]')) return true;
+        const items = el.querySelectorAll('li, [role="listitem"]');
+        for (let i = 0; i < items.length; i++) {
+            if (/^(?:your\s+note|leave\s+a\s+note|add\s+a\s+note|note\.\.\.)/i.test((items[i].textContent || '').trim())) return true;
+        }
+        return !!el.closest('div[role="presentation"][data-interactable]') && !!el.querySelector('img');
+    }
+
+    function isBenignNotesSibling(sibling) {
+        if (!sibling) return true;
+        if (sibling.querySelector('a[href], img, input, textarea, [role="row"], [role="tab"], [role="tablist"], [role="textbox"], [role="progressbar"], [aria-busy="true"], div[role="button"] abbr, div[role="button"] time, div[role="listitem"] span[title], article')) return false;
+        if (sibling.children && sibling.children.length > 2) return false;
+        const rect = sibling.getBoundingClientRect ? sibling.getBoundingClientRect() : null;
+        if (rect && rect.height > 44) return false;
+        return (sibling.textContent || '').trim().length <= 20;
+    }
+
+    function resolveNotesTrayContainer(seed) {
+        if (!seed) return null;
+        const presentation = seed.closest('div[role="presentation"][data-interactable]');
+        let container = presentation || seed.closest('ul, [role="list"]');
+        let maxClimb = presentation ? 2 : 4;
+        if (!container) {
+            let parent = seed.parentElement;
+            while (parent && isSafeNotesTrayContainer(parent)) {
+                const rect = parent.getBoundingClientRect();
+                if (rect.height >= 48 && rect.height <= 250 && parent.querySelector('img')) container = parent;
+                parent = parent.parentElement;
+            }
+            maxClimb = 2;
+        }
+        if (!container || !isSafeNotesTrayContainer(container)) return null;
+        let climbed = 0;
+        while (climbed < maxClimb && container.parentElement && isSafeNotesTrayContainer(container.parentElement)) {
+            const parent = container.parentElement;
+            const children = Array.from(parent.children || []);
+            if (!children.every(child => child === container || isBenignNotesSibling(child))) break;
+            container = parent;
+            climbed++;
+        }
+        return container;
+    }
+
     function cleanNotesTray() {
         try {
             const path = (window.location.pathname || '').toLowerCase();
@@ -3486,15 +3531,23 @@
             document.querySelectorAll('[data-fg-notes-tray="true"]').forEach(el => {
                 if (!isSafeNotesTrayContainer(el)) restoreNotesTrayElement(el);
             });
-            const candidates = document.querySelectorAll('.xsnw5ke, [data-testid*="note" i], div[role="presentation"][data-interactable] ul');
-            for (const seed of candidates) {
-                const container = seed.closest('div[role="presentation"][data-interactable]') || seed.closest('ul');
-                if (!isSafeNotesTrayContainer(container) || !container.querySelector('img, .xsnw5ke, [data-testid*="note" i]')) continue;
+            const seen = new Set();
+            const addContainer = seed => {
+                const container = resolveNotesTrayContainer(seed);
+                if (!container || seen.has(container)) return;
+                seen.add(container);
                 container.setAttribute('data-fg-notes-tray', 'true');
                 for (const [key, value] of Object.entries({display:'none', visibility:'hidden', height:'0px', minHeight:'0px', maxHeight:'0px', overflow:'hidden', margin:'0px', padding:'0px'})) {
                     container.style.setProperty(key.replace(/[A-Z]/g, m => '-' + m.toLowerCase()), value, 'important');
                 }
-            }
+            };
+            document.querySelectorAll('.xsnw5ke, [data-testid*="note" i]').forEach(addContainer);
+            document.querySelectorAll('div[role="presentation"][data-interactable] ul, ul, [role="list"]').forEach(el => { if (isLikelyNotesList(el)) addContainer(el); });
+            document.querySelectorAll('span, div, p').forEach(el => {
+                if (el.children.length) return;
+                const text = (el.textContent || '').trim();
+                if (text.length <= 24 && /^(?:your\s+note|leave\s+a\s+note|add\s+a\s+note|note\.\.\.)$/i.test(text)) addContainer(el);
+            });
         } catch (_) {}
     }
 
@@ -5422,7 +5475,38 @@
             handleFollowListBatch(msg);
             return;
         } else if (msg.action === 'followTrackerReset') {
-            const DM_EXTENDED_FILE_ACCEPT =
+            resetFollowTrackerRouteState(false);
+            return;
+        } else if (msg.action === 'followTrackerReload') {
+            resetFollowTrackerRouteState(true);
+            window.location.reload();
+            return;
+        } else if (msg.action === 'unlockChat') {
+            handleUnlockChat(msg.threadId, msg.all);
+            return;
+        } else if (msg.action === 'lockChat') {
+            handleLockChat(msg.threadId);
+            return;
+        } else if (msg.action === 'navigateSpa' && msg.path) {
+            performNavClick(msg.path);
+            return;
+        } else if (msg.action === 'openProfileSpa') {
+            performNavClick('profile');
+            return;
+        } else if (msg.action === 'triggerCreate') {
+            const createBtn = document.querySelector('svg[aria-label="New post"]')?.closest('a, button, div[role="button"]') ||
+                              document.querySelector('a[href*="/create/"]') ||
+                              document.querySelector('svg[aria-label="Create"]')?.closest('a, button, div[role="button"]') ||
+                              document.querySelector('svg[aria-label="New Post"]')?.closest('a, button, div[role="button"]');
+            if (createBtn) createBtn.click();
+            return;
+        } else if (msg.action === 'requestReelDownload') {
+            downloadActiveReel();
+            return;
+        }
+    }
+
+    const DM_EXTENDED_FILE_ACCEPT =
         '.docx,.json,.csv,.md,.html,.htm,.pdf,.pptx,.xlsx,.avi,.mov,.mp4,.ogg,.ogv,.wmv,.webm,' +
         '.mp3,.wav,.oga,.odt,.ods,.odp,.gif,.bin,.cff,.otf,.ttf,.sfd,.woff,.woff2,' +
         '.epub,.pdb,.snb,.lrf,.mobi,.fb2,.azw3,.cpp,.c,.test,.sql,.txt,' +
@@ -5984,37 +6068,6 @@
         if (dmRoot) dmObserver.observe(dmRoot, { childList: true, subtree: true });
     } catch (_) {}
 
-
-    resetFollowTrackerRouteState(false);
-            return;
-        } else if (msg.action === 'followTrackerReload') {
-            resetFollowTrackerRouteState(true);
-            window.location.reload();
-            return;
-        } else if (msg.action === 'unlockChat') {
-            handleUnlockChat(msg.threadId, msg.all);
-            return;
-        } else if (msg.action === 'lockChat') {
-            handleLockChat(msg.threadId);
-            return;
-        } else if (msg.action === 'navigateSpa' && msg.path) {
-            performNavClick(msg.path);
-            return;
-        } else if (msg.action === 'openProfileSpa') {
-            performNavClick('profile');
-            return;
-        } else if (msg.action === 'triggerCreate') {
-            const createBtn = document.querySelector('svg[aria-label="New post"]')?.closest('a, button, div[role="button"]') ||
-                              document.querySelector('a[href*="/create/"]') ||
-                              document.querySelector('svg[aria-label="Create"]')?.closest('a, button, div[role="button"]') ||
-                              document.querySelector('svg[aria-label="New Post"]')?.closest('a, button, div[role="button"]');
-            if (createBtn) createBtn.click();
-            return;
-        } else if (msg.action === 'requestReelDownload') {
-            downloadActiveReel();
-            return;
-        }
-    }
 
     // Listen for host postMessage events (e.g. from UserScriptManager)
     window.addEventListener('message', (event) => {
