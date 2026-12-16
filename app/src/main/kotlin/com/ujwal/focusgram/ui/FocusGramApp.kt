@@ -137,11 +137,11 @@ import com.ujwal.focusgram.pages.session_exhausted.SessionExhaustedScreen
 import com.ujwal.focusgram.core.utils.TimeFormatters
 import com.ujwal.focusgram.features.webview.GeckoViewContainer
 import com.ujwal.focusgram.pages.screen_time.ScreenTimeScreen
-import com.ujwal.focusgram.feature.wellness.AdPreloader
-import com.ujwal.focusgram.feature.wellness.AdsterraAdScreen
-import com.ujwal.focusgram.feature.wellness.BreathGateScreen
-import com.ujwal.focusgram.feature.wellness.CooldownGateScreen
-import com.ujwal.focusgram.feature.wellness.EffortFrictionGate
+import com.ujwal.focusgram.features.wellness.AdPreloader
+import com.ujwal.focusgram.features.wellness.AdsterraAdScreen
+import com.ujwal.focusgram.features.wellness.BreathGateScreen
+import com.ujwal.focusgram.features.wellness.CooldownGateScreen
+import com.ujwal.focusgram.features.wellness.EffortFrictionGate
 import com.ujwal.focusgram.pages.onboarding.OnboardingScreen
 import com.ujwal.focusgram.features.updates.UpdateBanner
 import com.ujwal.focusgram.features.updates.UpdateCheckResult

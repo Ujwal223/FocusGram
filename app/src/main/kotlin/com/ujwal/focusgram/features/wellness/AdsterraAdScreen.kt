@@ -1,4 +1,4 @@
-package com.ujwal.focusgram.feature.wellness
+package com.ujwal.focusgram.features.wellness
 
 import android.annotation.SuppressLint
 import android.content.Context

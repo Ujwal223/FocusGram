@@ -1,4 +1,4 @@
-package com.ujwal.focusgram.feature.wellness
+package com.ujwal.focusgram.features.wellness
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background

@@ -1,4 +1,4 @@
-package com.ujwal.focusgram.feature.wellness
+package com.ujwal.focusgram.features.wellness
 
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode

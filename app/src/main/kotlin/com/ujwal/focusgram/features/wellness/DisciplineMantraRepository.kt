@@ -1,4 +1,4 @@
-package com.ujwal.focusgram.feature.wellness
+package com.ujwal.focusgram.features.wellness
 
 /**
  * Repository of inspiring discipline mantras grouped by word count (10, 15, 20, 30, 50).
