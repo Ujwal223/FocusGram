@@ -1,4 +1,4 @@
-package com.ujwal.focusgram.feature.screentime
+package com.ujwal.focusgram.pages.screen_time
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState

@@ -776,7 +776,7 @@ class FocusFeaturesEnhancementsTest {
 
     @Test
     fun testScreenTimeScreenZeroDailyLimitHandling() {
-        val screenTimeSource = getFile("src/main/kotlin/com/ujwal/focusgram/features/screentime/ScreenTimeScreen.kt").readText()
+        val screenTimeSource = getFile("src/main/kotlin/com/ujwal/focusgram/pages/screen_time/ScreenTimeScreen.kt").readText()
         assertTrue(
             "ScreenTimeScreen must display 'Daily Limit (Off)' when daily limit is 0",
             screenTimeSource.contains("if (dailyLimitMinutes > 0) \"Daily Limit (\${TimeFormatters.formatMinutes(dailyLimitMinutes)})\" else \"Daily Limit (Off)\"")
@@ -888,7 +888,7 @@ class FocusFeaturesEnhancementsTest {
             settingsSource.contains("Text(text = \"\$todayReelsWatched\", color = IOSTextPrimary")
         )
 
-        val screenTimeFile = getFile("src/main/kotlin/com/ujwal/focusgram/features/screentime/ScreenTimeScreen.kt")
+        val screenTimeFile = getFile("src/main/kotlin/com/ujwal/focusgram/pages/screen_time/ScreenTimeScreen.kt")
         val screenTimeSource = screenTimeFile.readText()
 
         // Verify progress bar and proportion tracks use dynamic colors instead of hardcoded 0xFF2C2C2E
