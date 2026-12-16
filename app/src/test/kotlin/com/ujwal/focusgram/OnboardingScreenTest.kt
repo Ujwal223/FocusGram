@@ -11,8 +11,8 @@ import java.io.File
 class OnboardingScreenTest {
 
     private fun getOnboardingSource(): String {
-        val direct = File("src/main/kotlin/com/ujwal/focusgram/feature/onboarding/OnboardingScreen.kt")
-        val nested = File("app/src/main/kotlin/com/ujwal/focusgram/feature/onboarding/OnboardingScreen.kt")
+        val direct = File("src/main/kotlin/com/ujwal/focusgram/pages/onboarding/OnboardingScreen.kt")
+        val nested = File("app/src/main/kotlin/com/ujwal/focusgram/pages/onboarding/OnboardingScreen.kt")
         return when {
             direct.exists() -> direct.readText()
             nested.exists() -> nested.readText()

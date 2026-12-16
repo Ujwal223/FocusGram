@@ -265,7 +265,7 @@ class TwoTierLimitsAndEnhancementsTest {
 
     @Test
     fun testCupertinoWheelPickerAlignmentAndPrecision() {
-        val onboardingSource = getFile("src/main/kotlin/com/ujwal/focusgram/feature/onboarding/OnboardingScreen.kt").readText()
+        val onboardingSource = getFile("src/main/kotlin/com/ujwal/focusgram/pages/onboarding/OnboardingScreen.kt").readText()
         val pickerSource = getFile("src/main/kotlin/com/ujwal/focusgram/core/ui/components/CupertinoWheelPicker.kt").readText()
 
         assertFalse("OnboardingScreen must not force fixed height(160.dp) on CupertinoWheelPicker",

@@ -1,4 +1,4 @@
-package com.ujwal.focusgram.feature.onboarding
+package com.ujwal.focusgram.pages.onboarding
 
 import android.Manifest
 import android.app.Activity

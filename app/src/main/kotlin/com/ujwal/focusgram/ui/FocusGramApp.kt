@@ -142,7 +142,7 @@ import com.ujwal.focusgram.feature.wellness.AdsterraAdScreen
 import com.ujwal.focusgram.feature.wellness.BreathGateScreen
 import com.ujwal.focusgram.feature.wellness.CooldownGateScreen
 import com.ujwal.focusgram.feature.wellness.EffortFrictionGate
-import com.ujwal.focusgram.feature.onboarding.OnboardingScreen
+import com.ujwal.focusgram.pages.onboarding.OnboardingScreen
 import com.ujwal.focusgram.features.updates.UpdateBanner
 import com.ujwal.focusgram.features.updates.UpdateCheckResult
 import com.ujwal.focusgram.features.updates.UpdateCheckerService
