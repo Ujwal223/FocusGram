@@ -132,8 +132,8 @@ import com.ujwal.focusgram.pages.reels_history.ReelsHistoryScreen
 import com.ujwal.focusgram.app.navigation.NativeBottomNavBar
 import com.ujwal.focusgram.app.navigation.ReelsTopBar
 import com.ujwal.focusgram.feature.session.AppSessionPicker
-import com.ujwal.focusgram.feature.session.DailyLimitGateScreen
-import com.ujwal.focusgram.feature.session.SessionExhaustedScreen
+import com.ujwal.focusgram.pages.daily_limit_gate.DailyLimitGateScreen
+import com.ujwal.focusgram.pages.session_exhausted.SessionExhaustedScreen
 import com.ujwal.focusgram.core.utils.TimeFormatters
 import com.ujwal.focusgram.feature.webview.GeckoViewContainer
 import com.ujwal.focusgram.pages.screen_time.ScreenTimeScreen

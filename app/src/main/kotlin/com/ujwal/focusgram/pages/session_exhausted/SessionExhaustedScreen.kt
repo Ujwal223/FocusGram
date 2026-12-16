@@ -1,4 +1,4 @@
-package com.ujwal.focusgram.feature.session
+package com.ujwal.focusgram.pages.session_exhausted
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background

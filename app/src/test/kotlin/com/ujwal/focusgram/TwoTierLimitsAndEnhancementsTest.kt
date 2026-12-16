@@ -203,8 +203,8 @@ class TwoTierLimitsAndEnhancementsTest {
 
     @Test
     fun testDebugBypassOptionsForCooldownAndDailyLimit() {
-        val dailyGateSource = getFile("src/main/kotlin/com/ujwal/focusgram/feature/session/DailyLimitGateScreen.kt").readText()
-        val sessionGateSource = getFile("src/main/kotlin/com/ujwal/focusgram/feature/session/SessionExhaustedScreen.kt").readText()
+        val dailyGateSource = getFile("src/main/kotlin/com/ujwal/focusgram/pages/daily_limit_gate/DailyLimitGateScreen.kt").readText()
+        val sessionGateSource = getFile("src/main/kotlin/com/ujwal/focusgram/pages/session_exhausted/SessionExhaustedScreen.kt").readText()
         val cooldownGateSource = getFile("src/main/kotlin/com/ujwal/focusgram/feature/wellness/CooldownGateScreen.kt").readText()
         val appSource = getFile("src/main/kotlin/com/ujwal/focusgram/ui/FocusGramApp.kt").readText()
 

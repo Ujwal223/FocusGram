@@ -133,7 +133,7 @@ class FocusFeaturesEnhancementsTest {
             source.contains("createOneShot(35L") || source.contains("createOneShot(30L"))
         assertTrue("Must provide session completion waveform pattern", source.contains("createWaveform(pattern"))
 
-        val sessionExhaustedSource = getFile("src/main/kotlin/com/ujwal/focusgram/feature/session/SessionExhaustedScreen.kt").readText()
+        val sessionExhaustedSource = getFile("src/main/kotlin/com/ujwal/focusgram/pages/session_exhausted/SessionExhaustedScreen.kt").readText()
         assertTrue("SessionExhaustedScreen must trigger session completion alert vibration",
             sessionExhaustedSource.contains("HapticHelper.performSessionCompletionAlert"))
     }

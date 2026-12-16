@@ -1,4 +1,4 @@
-package com.ujwal.focusgram.feature.session
+package com.ujwal.focusgram.pages.daily_limit_gate
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
