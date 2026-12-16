@@ -1,4 +1,4 @@
-package com.ujwal.focusgram.features.wellness
+package com.ujwal.focusgram.pages.breath_gate
 
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode

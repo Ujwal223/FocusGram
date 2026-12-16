@@ -699,7 +699,7 @@ class FocusFeaturesEnhancementsTest {
 
     @Test
     fun testCooldownGateOnlyShowsSkipOnDebugBuild() {
-        val cooldownSource = getFile("src/main/kotlin/com/ujwal/focusgram/features/wellness/CooldownGateScreen.kt").readText()
+        val cooldownSource = getFile("src/main/kotlin/com/ujwal/focusgram/pages/cooldown_gate/CooldownGateScreen.kt").readText()
         assertTrue(
             "CooldownGateScreen must guard skip button with BuildConfig.DEBUG",
             cooldownSource.contains("if (com.ujwal.focusgram.BuildConfig.DEBUG)") &&

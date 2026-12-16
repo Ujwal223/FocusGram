@@ -1,4 +1,4 @@
-package com.ujwal.focusgram.features.wellness
+package com.ujwal.focusgram.pages.cooldown_gate
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
