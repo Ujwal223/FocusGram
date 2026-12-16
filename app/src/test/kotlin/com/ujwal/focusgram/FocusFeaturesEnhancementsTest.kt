@@ -746,7 +746,7 @@ class FocusFeaturesEnhancementsTest {
 
     @Test
     fun testReelsHistoryClearDialogOptions() {
-        val historyScreenSource = getFile("src/main/kotlin/com/ujwal/focusgram/features/history/ReelsHistoryScreen.kt").readText()
+        val historyScreenSource = getFile("src/main/kotlin/com/ujwal/focusgram/pages/reels_history/ReelsHistoryScreen.kt").readText()
         assertTrue(
             "ReelsHistoryScreen must present clear options for Today, 3 Days, Last Week, This Month, and All History",
             historyScreenSource.contains("ClearOptionRow(\n                        label = \"Today\"") ||

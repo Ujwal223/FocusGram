@@ -1,4 +1,4 @@
-package com.ujwal.focusgram.features.history
+package com.ujwal.focusgram.pages.reels_history
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -52,6 +52,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ujwal.focusgram.features.history.ReelEntry
+import com.ujwal.focusgram.features.history.ReelHistory
 import com.ujwal.focusgram.core.ui.components.FocusGramCard
 import com.ujwal.focusgram.core.ui.components.FocusGramTopBar
 import com.ujwal.focusgram.core.ui.components.IOSBg
