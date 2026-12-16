@@ -259,8 +259,8 @@ class FeatureEnhancementsAndFixesTest {
             dmServiceFile.contains("stopForegroundAndRemove()") &&
             dmServiceFile.contains("stopSelf()"))
 
-        val applicationFile = getFile("src/main/kotlin/com/ujwal/focusgram/FocusGramApp.kt").readText()
-        val activityFile = getFile("src/main/kotlin/com/ujwal/focusgram/MainActivity.kt").readText()
+        val applicationFile = getFile("src/main/kotlin/com/ujwal/focusgram/app/FocusGramApp.kt").readText()
+        val activityFile = getFile("src/main/kotlin/com/ujwal/focusgram/app/MainActivity.kt").readText()
         assertFalse("Application startup must not race a visible activity by starting the DM FGS",
             applicationFile.contains("DmNotificationService.start(this)"))
         assertFalse("Activity creation must not start a DM FGS that onResume immediately stops",

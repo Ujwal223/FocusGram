@@ -733,7 +733,7 @@ class FocusFeaturesEnhancementsTest {
     @Test
     fun testSessionTimerPausesOnAppBackgroundingToPreventReset() {
         val appSource = getFile("src/main/kotlin/com/ujwal/focusgram/ui/FocusGramApp.kt").readText()
-        val mainActivitySource = getFile("src/main/kotlin/com/ujwal/focusgram/MainActivity.kt").readText()
+        val mainActivitySource = getFile("src/main/kotlin/com/ujwal/focusgram/app/MainActivity.kt").readText()
 
         assertTrue(
             "FocusGramApp must pause session on ON_STOP instead of destroying it",
