@@ -115,10 +115,10 @@ import com.ujwal.focusgram.core.model.IslandMode
 import com.ujwal.focusgram.core.security.EncryptedStorage
 import com.ujwal.focusgram.core.ui.theme.PureBlack
 import com.ujwal.focusgram.core.ui.theme.PureWhite
-import com.ujwal.focusgram.features.applock.AppLockScreen
-import com.ujwal.focusgram.features.applock.AppLockSettingsPage
-import com.ujwal.focusgram.features.applock.AppLockSetupScreen
-import com.ujwal.focusgram.features.applock.ChatLockScreen
+import com.ujwal.focusgram.pages.app_lock.AppLockScreen
+import com.ujwal.focusgram.pages.app_lock_settings.AppLockSettingsPage
+import com.ujwal.focusgram.pages.app_lock_setup.AppLockSetupScreen
+import com.ujwal.focusgram.pages.chat_lock.ChatLockScreen
 import com.ujwal.focusgram.pages.debug_menu.DebugMenuScreen
 import com.ujwal.focusgram.features.followtracker.ActiveFollowScanState
 import com.ujwal.focusgram.features.followtracker.FollowDiffResult

@@ -1,4 +1,4 @@
-package com.ujwal.focusgram.features.applock
+package com.ujwal.focusgram.pages.chat_lock
 
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
