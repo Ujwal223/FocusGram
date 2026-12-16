@@ -69,7 +69,7 @@ class TwoTierLimitsAndEnhancementsTest {
 
     @Test
     fun testScreenTimeServicePauseAndResumeSupport() {
-        val serviceSource = getFile("src/main/kotlin/com/ujwal/focusgram/feature/screentime/ScreenTimeService.kt").readText()
+        val serviceSource = getFile("src/main/kotlin/com/ujwal/focusgram/features/screentime/ScreenTimeService.kt").readText()
         assertTrue("ScreenTimeService must define ACTION_PAUSE",
             serviceSource.contains("ACTION_PAUSE = \"com.ujwal.focusgram.action.PAUSE_SESSION\""))
         assertTrue("ScreenTimeService must define ACTION_RESUME",

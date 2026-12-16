@@ -358,7 +358,7 @@ class DmNotificationTest {
         assertTrue("Pause drawable must be a vector", pauseXml.contains("<vector"))
         assertTrue("Pause drawable must define viewport", pauseXml.contains("android:viewportWidth=\"24\""))
 
-        val serviceFile = getFile("src/main/kotlin/com/ujwal/focusgram/feature/screentime/ScreenTimeService.kt")
+        val serviceFile = getFile("src/main/kotlin/com/ujwal/focusgram/features/screentime/ScreenTimeService.kt")
         assertTrue("ScreenTimeService.kt must exist", serviceFile.exists())
         val serviceCode = serviceFile.readText()
         assertTrue("ScreenTimeService must use ic_clock_notification", serviceCode.contains("ic_clock_notification"))

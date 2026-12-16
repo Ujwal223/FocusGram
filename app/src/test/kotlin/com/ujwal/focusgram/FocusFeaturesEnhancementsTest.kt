@@ -528,7 +528,7 @@ class FocusFeaturesEnhancementsTest {
 
     @Test
     fun testPersistentNotificationTitleUsesSessionTimer() {
-        val serviceSource = getFile("src/main/kotlin/com/ujwal/focusgram/feature/screentime/ScreenTimeService.kt").readText()
+        val serviceSource = getFile("src/main/kotlin/com/ujwal/focusgram/features/screentime/ScreenTimeService.kt").readText()
         assertTrue("ScreenTimeService must format active title as 'Session Timer'",
             serviceSource.contains("val title = \"Session Timer\"") || serviceSource.contains("val initialTitle = \"Session Timer\""))
         assertFalse("ScreenTimeService must NOT include \$timeStr in active title so system chronometer renders cleanly",
@@ -590,7 +590,7 @@ class FocusFeaturesEnhancementsTest {
 
     @Test
     fun testScreenTimeServiceShowsSelectedSessionTimeInSubtitle() {
-        val serviceSource = getFile("src/main/kotlin/com/ujwal/focusgram/feature/screentime/ScreenTimeService.kt").readText()
+        val serviceSource = getFile("src/main/kotlin/com/ujwal/focusgram/features/screentime/ScreenTimeService.kt").readText()
         assertTrue(
             "ScreenTimeService must accept EXTRA_SESSION_DURATION_MINUTES",
             serviceSource.contains("EXTRA_SESSION_DURATION_MINUTES = \"extra_session_duration_minutes\"")
@@ -776,7 +776,7 @@ class FocusFeaturesEnhancementsTest {
 
     @Test
     fun testScreenTimeScreenZeroDailyLimitHandling() {
-        val screenTimeSource = getFile("src/main/kotlin/com/ujwal/focusgram/feature/screentime/ScreenTimeScreen.kt").readText()
+        val screenTimeSource = getFile("src/main/kotlin/com/ujwal/focusgram/features/screentime/ScreenTimeScreen.kt").readText()
         assertTrue(
             "ScreenTimeScreen must display 'Daily Limit (Off)' when daily limit is 0",
             screenTimeSource.contains("if (dailyLimitMinutes > 0) \"Daily Limit (\${TimeFormatters.formatMinutes(dailyLimitMinutes)})\" else \"Daily Limit (Off)\"")
@@ -888,7 +888,7 @@ class FocusFeaturesEnhancementsTest {
             settingsSource.contains("Text(text = \"\$todayReelsWatched\", color = IOSTextPrimary")
         )
 
-        val screenTimeFile = getFile("src/main/kotlin/com/ujwal/focusgram/feature/screentime/ScreenTimeScreen.kt")
+        val screenTimeFile = getFile("src/main/kotlin/com/ujwal/focusgram/features/screentime/ScreenTimeScreen.kt")
         val screenTimeSource = screenTimeFile.readText()
 
         // Verify progress bar and proportion tracks use dynamic colors instead of hardcoded 0xFF2C2C2E
