@@ -140,7 +140,7 @@ class FocusFeaturesEnhancementsTest {
 
     @Test
     fun testAdsterraDirectContainerAndPreloader() {
-        val source = getFile("src/main/kotlin/com/ujwal/focusgram/features/wellness/AdsterraAdScreen.kt").readText()
+        val source = getFile("src/main/kotlin/com/ujwal/focusgram/pages/rewarded_ad/AdsterraAdScreen.kt").readText()
         val ad1DivIdx = source.indexOf("container-e8a9b107824c939fb63d96c218c1336a")
         val ad1ScriptIdx = source.indexOf("https://pl18364273.effectivecpmnetwork.com/e8a9b107824c939fb63d96c218c1336a/invoke.js")
         assertTrue("Ad 1 container div must appear before the invoke script", ad1DivIdx != -1 && ad1ScriptIdx != -1 && ad1DivIdx < ad1ScriptIdx)
@@ -150,7 +150,8 @@ class FocusFeaturesEnhancementsTest {
         assertTrue("Must sanitize User-Agent to remove ; wv", source.contains("replace(\"; wv\", \"\")"))
         assertTrue("Must handle window creation in WebChromeClient", source.contains("onCreateWindow"))
         assertTrue("Must restart countdown on reload", source.contains("timerCycle"))
-        assertTrue("Must provide AdPreloader with prewarm", source.contains("object AdPreloader") && source.contains("fun prewarm"))
+        val preloaderSource = getFile("src/main/kotlin/com/ujwal/focusgram/features/wellness/AdPreloader.kt").readText()
+        assertTrue("Must provide AdPreloader with prewarm", preloaderSource.contains("object AdPreloader") && preloaderSource.contains("fun prewarm"))
     }
 
     @Test

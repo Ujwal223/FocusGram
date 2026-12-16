@@ -138,7 +138,7 @@ import com.ujwal.focusgram.core.utils.TimeFormatters
 import com.ujwal.focusgram.features.webview.GeckoViewContainer
 import com.ujwal.focusgram.pages.screen_time.ScreenTimeScreen
 import com.ujwal.focusgram.features.wellness.AdPreloader
-import com.ujwal.focusgram.features.wellness.AdsterraAdScreen
+import com.ujwal.focusgram.pages.rewarded_ad.AdsterraAdScreen
 import com.ujwal.focusgram.pages.breath_gate.BreathGateScreen
 import com.ujwal.focusgram.pages.cooldown_gate.CooldownGateScreen
 import com.ujwal.focusgram.features.wellness.EffortFrictionGate
