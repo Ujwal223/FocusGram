@@ -243,7 +243,7 @@ class DmNotificationTest {
 
     @Test
     fun testSettingsScreenDmSectionAndWarningDialogIntegrity() {
-        val settingsScreenFile = getFile("src/main/kotlin/com/ujwal/focusgram/feature/settings/SettingsScreen.kt")
+        val settingsScreenFile = getFile("src/main/kotlin/com/ujwal/focusgram/pages/settings/SettingsScreen.kt")
         assertTrue("SettingsScreen.kt must exist", settingsScreenFile.exists())
         val code = settingsScreenFile.readText()
 
@@ -380,7 +380,7 @@ class DmNotificationTest {
         val settings = com.ujwal.focusgram.core.model.FocusSettings()
         assertFalse("hideNotesTray must default to false", settings.hideNotesTray)
 
-        val settingsScreenFile = getFile("src/main/kotlin/com/ujwal/focusgram/feature/settings/SettingsScreen.kt")
+        val settingsScreenFile = getFile("src/main/kotlin/com/ujwal/focusgram/pages/settings/SettingsScreen.kt")
         val settingsCode = settingsScreenFile.readText()
         assertTrue("SettingsScreen must contain 'Hide Notes Tray'", settingsCode.contains("Hide Notes Tray"))
         assertTrue("SettingsScreen must contain 'Choose which page to open on app launch'", settingsCode.contains("Choose which page to open on app launch"))

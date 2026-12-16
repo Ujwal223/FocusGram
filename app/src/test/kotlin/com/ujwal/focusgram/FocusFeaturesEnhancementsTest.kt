@@ -1,7 +1,7 @@
 package com.ujwal.focusgram
 
 import com.ujwal.focusgram.core.model.FocusSettings
-import com.ujwal.focusgram.feature.settings.SettingsSubpage
+import com.ujwal.focusgram.pages.settings.SettingsSubpage
 import com.ujwal.focusgram.features.wellness.isSingleCharOrDelete
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -111,7 +111,7 @@ class FocusFeaturesEnhancementsTest {
                 script.contains("const markRevealed") && script.contains("let ancestor = target.parentElement"))
         }
 
-        val settingsScreen = getFile("src/main/kotlin/com/ujwal/focusgram/feature/settings/SettingsScreen.kt").readText()
+        val settingsScreen = getFile("src/main/kotlin/com/ujwal/focusgram/pages/settings/SettingsScreen.kt").readText()
         assertTrue("Blur Reels setting must be presented as Blur Videos", settingsScreen.contains("title = \"Blur Videos\""))
     }
 
@@ -566,7 +566,7 @@ class FocusFeaturesEnhancementsTest {
 
     @Test
     fun testGhostModeMainToggleRequiresAdReward() {
-        val settingsSource = getFile("src/main/kotlin/com/ujwal/focusgram/feature/settings/SettingsScreen.kt").readText()
+        val settingsSource = getFile("src/main/kotlin/com/ujwal/focusgram/pages/settings/SettingsScreen.kt").readText()
 
         assertTrue(
             "GhostModeSubpage must accept onRequestAdReward parameter",
@@ -619,7 +619,7 @@ class FocusFeaturesEnhancementsTest {
                 navSource.contains("Color(0xFFFFD700)")
         )
 
-        val settingsSource = getFile("src/main/kotlin/com/ujwal/focusgram/feature/settings/SettingsScreen.kt").readText()
+        val settingsSource = getFile("src/main/kotlin/com/ujwal/focusgram/pages/settings/SettingsScreen.kt").readText()
         assertTrue(
             "Settings Extras subpage must have 'Show session time in bottom bar' toggle",
             settingsSource.contains("Show session time in bottom bar") &&
@@ -859,7 +859,7 @@ class FocusFeaturesEnhancementsTest {
 
     @Test
     fun testSettingsAndScreenTimeThemeColorIntegrity() {
-        val settingsFile = getFile("src/main/kotlin/com/ujwal/focusgram/feature/settings/SettingsScreen.kt")
+        val settingsFile = getFile("src/main/kotlin/com/ujwal/focusgram/pages/settings/SettingsScreen.kt")
         val settingsSource = settingsFile.readText()
 
         // Verify stats card numbers adapt to light mode and don't hardcode Color.White

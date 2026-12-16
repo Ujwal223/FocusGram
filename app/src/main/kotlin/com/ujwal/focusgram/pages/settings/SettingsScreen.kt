@@ -1,4 +1,4 @@
-package com.ujwal.focusgram.feature.settings
+package com.ujwal.focusgram.pages.settings
 
 import android.content.Intent
 import android.net.Uri

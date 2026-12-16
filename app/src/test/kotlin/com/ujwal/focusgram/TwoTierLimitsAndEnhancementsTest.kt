@@ -227,7 +227,7 @@ class TwoTierLimitsAndEnhancementsTest {
 
     @Test
     fun testAboutDialogSafeIconRasterization() {
-        val settingsSource = getFile("src/main/kotlin/com/ujwal/focusgram/feature/settings/SettingsScreen.kt").readText()
+        val settingsSource = getFile("src/main/kotlin/com/ujwal/focusgram/pages/settings/SettingsScreen.kt").readText()
         assertFalse("SettingsScreen must not pass R.mipmap.ic_launcher to painterResource (causes crash on adaptive icon XML)",
             settingsSource.contains("painterResource(R.mipmap.ic_launcher)") ||
             settingsSource.contains("painterResource(id = R.mipmap.ic_launcher)"))
@@ -237,7 +237,7 @@ class TwoTierLimitsAndEnhancementsTest {
 
     @Test
     fun testDebugMenuInSettingsScreen() {
-        val settingsSource = getFile("src/main/kotlin/com/ujwal/focusgram/feature/settings/SettingsScreen.kt").readText()
+        val settingsSource = getFile("src/main/kotlin/com/ujwal/focusgram/pages/settings/SettingsScreen.kt").readText()
         val appSource = getFile("src/main/kotlin/com/ujwal/focusgram/ui/FocusGramApp.kt").readText()
         assertTrue("SettingsScreen must have DEVELOPER DIAGNOSTICS section",
             settingsSource.contains("DEVELOPER DIAGNOSTICS"))
@@ -249,7 +249,7 @@ class TwoTierLimitsAndEnhancementsTest {
 
     @Test
     fun testExtrasSubpageCategorization() {
-        val settingsSource = getFile("src/main/kotlin/com/ujwal/focusgram/feature/settings/SettingsScreen.kt").readText()
+        val settingsSource = getFile("src/main/kotlin/com/ujwal/focusgram/pages/settings/SettingsScreen.kt").readText()
         assertTrue("SettingsScreen ExtrasSubpage must have OTHERS section title",
             settingsSource.contains("IOSSectionTitle(title = \"OTHERS\")"))
         assertFalse("SettingsScreen ExtrasSubpage must no longer have INSTAGRAM section title",

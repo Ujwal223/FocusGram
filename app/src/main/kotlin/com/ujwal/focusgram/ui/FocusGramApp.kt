@@ -532,7 +532,7 @@ fun FocusGramApp() {
     val sessionExtensionsRemaining = (3 - sessionExtensionsUsed).coerceAtLeast(0)
     var isSessionExhausted by remember { mutableStateOf(false) }
     var adRewardAction by remember { mutableStateOf<(suspend () -> Unit)?>(null) }
-    var settingsSubpage by rememberSaveable { mutableStateOf(com.ujwal.focusgram.feature.settings.SettingsSubpage.MAIN) }
+    var settingsSubpage by rememberSaveable { mutableStateOf(com.ujwal.focusgram.pages.settings.SettingsSubpage.MAIN) }
 
     val isGateActive = destination != AppDestination.ADSTERRA_REWARDED && isUserAuthenticated && !isAuthPage && (
             shouldShowLock ||
@@ -1773,7 +1773,7 @@ fun FocusGramApp() {
                         }
 
                         AppDestination.SETTINGS -> {
-                            com.ujwal.focusgram.feature.settings.SettingsScreen(
+                            com.ujwal.focusgram.pages.settings.SettingsScreen(
                                 repository = settingsRepository,
                                 inputSettings = settings,
                                 onBack = {
