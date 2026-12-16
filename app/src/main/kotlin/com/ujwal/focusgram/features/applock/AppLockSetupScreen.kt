@@ -1,4 +1,4 @@
-package com.ujwal.focusgram.feature.applock
+package com.ujwal.focusgram.features.applock
 
 import android.view.HapticFeedbackConstants
 import androidx.activity.compose.BackHandler

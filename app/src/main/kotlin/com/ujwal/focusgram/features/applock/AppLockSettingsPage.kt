@@ -1,4 +1,4 @@
-package com.ujwal.focusgram.feature.applock
+package com.ujwal.focusgram.features.applock
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
