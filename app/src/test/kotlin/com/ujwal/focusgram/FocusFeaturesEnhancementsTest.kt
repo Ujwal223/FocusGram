@@ -214,7 +214,7 @@ class FocusFeaturesEnhancementsTest {
             delegateSource.contains("minimalModeEnabled") &&
             delegateSource.contains("https://www.instagram.com/direct/inbox/"))
 
-        val navBarSource = getFile("src/main/kotlin/com/ujwal/focusgram/feature/navigation/NativeBottomNavBar.kt").readText()
+        val navBarSource = getFile("src/main/kotlin/com/ujwal/focusgram/app/navigation/NativeBottomNavBar.kt").readText()
         assertTrue("Native bottom nav bar in minimal mode must only display MESSAGES and PROFILE",
             navBarSource.contains("listOf(NavTab.MESSAGES, NavTab.PROFILE)"))
     }
@@ -238,7 +238,7 @@ class FocusFeaturesEnhancementsTest {
 
     @Test
     fun testNativeBottomNavBarBlurAndGlassStyling() {
-        val navBarSource = getFile("src/main/kotlin/com/ujwal/focusgram/feature/navigation/NativeBottomNavBar.kt").readText()
+        val navBarSource = getFile("src/main/kotlin/com/ujwal/focusgram/app/navigation/NativeBottomNavBar.kt").readText()
         assertTrue("NavBar must include frosted glass blur layer",
             navBarSource.contains(".blur(20.dp)"))
         assertTrue("NavBar must include glassBorderBrush",
@@ -344,7 +344,7 @@ class FocusFeaturesEnhancementsTest {
         assertTrue("FocusGramApp must pass reelsWatchedSessionCount directly to ReelsTopBar",
             appSource.contains("watchedCount = reelsWatchedSessionCount"))
 
-        val topBarSource = getFile("src/main/kotlin/com/ujwal/focusgram/feature/navigation/ReelsTopBar.kt").readText()
+        val topBarSource = getFile("src/main/kotlin/com/ujwal/focusgram/app/navigation/ReelsTopBar.kt").readText()
         assertTrue("ReelsTopBar must default watchedCount to 0",
             topBarSource.contains("watchedCount: Int = 0"))
     }
@@ -607,7 +607,7 @@ class FocusFeaturesEnhancementsTest {
 
     @Test
     fun testBottomNavSessionProgressAnimationWiring() {
-        val navSource = getFile("src/main/kotlin/com/ujwal/focusgram/feature/navigation/NativeBottomNavBar.kt").readText()
+        val navSource = getFile("src/main/kotlin/com/ujwal/focusgram/app/navigation/NativeBottomNavBar.kt").readText()
         assertTrue(
             "NativeBottomNavBar must support sessionProgress parameter",
             navSource.contains("sessionProgress: Float = 0f")
@@ -687,7 +687,7 @@ class FocusFeaturesEnhancementsTest {
 
     @Test
     fun testBottomNavBarSunsetColorsAndTransition() {
-        val navSource = getFile("src/main/kotlin/com/ujwal/focusgram/feature/navigation/NativeBottomNavBar.kt").readText()
+        val navSource = getFile("src/main/kotlin/com/ujwal/focusgram/app/navigation/NativeBottomNavBar.kt").readText()
         assertTrue(
             "NativeBottomNavBar must lerp golden colors to reddish-orange sunset colors as session progress increases",
             navSource.contains("sunsetStart = lerp(Color(0xFFFFE57F)") &&

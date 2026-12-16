@@ -1,4 +1,4 @@
-package com.ujwal.focusgram.feature.navigation
+package com.ujwal.focusgram.app.navigation
 
 import android.os.SystemClock
 import android.view.HapticFeedbackConstants

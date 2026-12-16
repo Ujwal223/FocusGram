@@ -1,4 +1,4 @@
-package com.ujwal.focusgram.feature.navigation
+package com.ujwal.focusgram.app.navigation
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
