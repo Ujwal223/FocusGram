@@ -1,7 +1,7 @@
 package com.ujwal.focusgram
 
 import com.ujwal.focusgram.core.model.FocusSettings
-import com.ujwal.focusgram.pages.settings.SettingsSubpage
+import com.ujwal.focusgram.feature.settings.SettingsSubpage
 import com.ujwal.focusgram.pages.effort_friction_gate.isSingleCharOrDelete
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

@@ -131,24 +131,12 @@ import com.ujwal.focusgram.core.ui.components.IOSTextPrimary
 import com.ujwal.focusgram.core.ui.components.IOSTextSecondary
 import com.ujwal.focusgram.features.history.ReelHistory
 import com.ujwal.focusgram.features.session.AppSessionPicker
+import com.ujwal.focusgram.feature.settings.SettingsSubpage
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-
-enum class SettingsSubpage {
-    MAIN,
-    FOCUS,
-    GUARDRAILS,
-    EXTRAS,
-    CHOOSE_APP_ICON,
-    NOTIFICATIONS,
-    GHOST,
-    LICENSES,
-    CHAT_SECURITY,
-    DEVELOPER
-}
 
 /**
  * Root settings coordinator displaying grouped preference sections and nested subpages.

@@ -63,19 +63,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ujwal.focusgram.core.ui.theme.FocusGreen
 import com.ujwal.focusgram.core.ui.theme.InstagramBlue
+import com.ujwal.focusgram.feature.guide.GestureGuideStep
 import kotlinx.coroutines.delay
-
-/**
- * State machine representing progression of the initial interactive gesture onboarding guide.
- */
-enum class GestureGuideStep {
-    IDLE,
-    DOUBLE_TAP_REFRESH,
-    LONG_PRESS_PROFILE,
-    SETTINGS_WAIT,
-    SETTINGS_PRESS_BACK,
-    COMPLETED
-}
 
 /**
  * Target direction for the thought bubble pointer tail on the bottom navigation bar.
