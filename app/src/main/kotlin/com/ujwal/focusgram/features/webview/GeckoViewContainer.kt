@@ -1,4 +1,4 @@
-package com.ujwal.focusgram.feature.webview
+package com.ujwal.focusgram.features.webview
 
 import android.view.ViewGroup
 import android.widget.FrameLayout

@@ -135,7 +135,7 @@ import com.ujwal.focusgram.feature.session.AppSessionPicker
 import com.ujwal.focusgram.pages.daily_limit_gate.DailyLimitGateScreen
 import com.ujwal.focusgram.pages.session_exhausted.SessionExhaustedScreen
 import com.ujwal.focusgram.core.utils.TimeFormatters
-import com.ujwal.focusgram.feature.webview.GeckoViewContainer
+import com.ujwal.focusgram.features.webview.GeckoViewContainer
 import com.ujwal.focusgram.pages.screen_time.ScreenTimeScreen
 import com.ujwal.focusgram.feature.wellness.AdPreloader
 import com.ujwal.focusgram.feature.wellness.AdsterraAdScreen
