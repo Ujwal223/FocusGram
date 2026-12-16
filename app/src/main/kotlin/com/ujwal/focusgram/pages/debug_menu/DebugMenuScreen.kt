@@ -1,4 +1,4 @@
-package com.ujwal.focusgram.feature.diagnostics
+package com.ujwal.focusgram.pages.debug_menu
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme

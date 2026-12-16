@@ -709,7 +709,7 @@ class FocusFeaturesEnhancementsTest {
 
     @Test
     fun testDebugMenuControllerAndSkipToggle() {
-        val debugSource = getFile("src/main/kotlin/com/ujwal/focusgram/feature/diagnostics/DebugMenuScreen.kt").readText()
+        val debugSource = getFile("src/main/kotlin/com/ujwal/focusgram/pages/debug_menu/DebugMenuScreen.kt").readText()
         assertTrue(
             "DebugMenuScreen must toggle between 'Skip Cooldowns & Daily Limits' and 'Don't Skip Cooldowns & Daily Limits'",
             debugSource.contains("Don't Skip Cooldowns & Daily Limits") &&

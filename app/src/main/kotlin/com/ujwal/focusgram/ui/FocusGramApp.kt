@@ -119,7 +119,7 @@ import com.ujwal.focusgram.features.applock.AppLockScreen
 import com.ujwal.focusgram.features.applock.AppLockSettingsPage
 import com.ujwal.focusgram.features.applock.AppLockSetupScreen
 import com.ujwal.focusgram.features.applock.ChatLockScreen
-import com.ujwal.focusgram.feature.diagnostics.DebugMenuScreen
+import com.ujwal.focusgram.pages.debug_menu.DebugMenuScreen
 import com.ujwal.focusgram.features.followtracker.ActiveFollowScanState
 import com.ujwal.focusgram.features.followtracker.FollowDiffResult
 import com.ujwal.focusgram.features.followtracker.FollowDiffResultsSheet
