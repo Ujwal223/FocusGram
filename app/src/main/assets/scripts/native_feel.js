@@ -1270,7 +1270,8 @@
                 if (link.dataset.fgDmDlBound === '1' && link.nextElementSibling?.matches('[data-fg-dm-file-dl="1"]')) continue;
                 const href = link.getAttribute('href') || '';
                 const text = (link.textContent || '').trim();
-                if (!href || href.startsWith('#') || href.startsWith('javascript:') || href.toLowerCase().includes('/direct/')) continue;
+                const normalizedHref = href.trim().toLowerCase();
+                if (!normalizedHref || normalizedHref.startsWith('#') || /^(?:javascript|data|vbscript):/.test(normalizedHref) || normalizedHref.includes('/direct/')) continue;
                 if (!(link.hasAttribute('download') || /fbsbx\.com|lookaside/i.test(href) || extension.test(href) || extension.test(text))) continue;
 
                 link.dataset.fgDmDlBound = '1';

@@ -79,9 +79,9 @@ class FollowTrackerRepository(private val dao: FollowTrackerDao) {
             )
         }
         val deduplicatedNew = deduplicateByUserId(scannedUsers)
-        val hasPreviousBaseline = existingTarget != null && (existingTarget.lastCheckedAt > 0L || oldSnapshot.isNotEmpty())
+        val previousTarget = existingTarget?.takeIf { it.lastCheckedAt > 0L || oldSnapshot.isNotEmpty() }
 
-        val diff = if (!hasPreviousBaseline) {
+        val diff = if (previousTarget == null) {
             FollowDiffResult(
                 targetKey = key,
                 targetUsername = cleanUsername,
@@ -103,7 +103,7 @@ class FollowTrackerRepository(private val dao: FollowTrackerDao) {
                 oldUsers = oldSnapshot,
                 newUsers = deduplicatedNew,
                 checkedAt = nowMillis,
-                previousCheckedAt = existingTarget?.lastCheckedAt?.takeIf { it > 0L }
+                previousCheckedAt = previousTarget.lastCheckedAt.takeIf { it > 0L }
             )
         }
 

@@ -362,7 +362,7 @@ fun FollowInsightsScreen(
                     }
                 }
             } else {
-                items(targetGroups, key = { it.first }) { (username, groupTargets) ->
+                items(targetGroups, key = { it.first }) { (_, groupTargets) ->
                     val target = groupTargets.first()
                     Spacer(modifier = Modifier.height(8.dp))
                     IOSGroupedCard {

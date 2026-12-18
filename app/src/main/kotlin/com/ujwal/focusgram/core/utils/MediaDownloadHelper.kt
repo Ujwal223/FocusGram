@@ -668,14 +668,13 @@ object MediaDownloadHelper {
         onProgress: ((Float) -> Unit)? = null
     ) {
         val bufferedInput = java.io.BufferedInputStream(input)
-        val isCustomDoc = explicitMimeType != null
         val resolvedIsVideo: Boolean
         val resolvedFilename: String
         val mimeType: String
-        if (isCustomDoc) {
+        if (explicitMimeType != null) {
             resolvedIsVideo = false
             resolvedFilename = filename
-            mimeType = explicitMimeType ?: "application/octet-stream"
+            mimeType = explicitMimeType
         } else {
             bufferedInput.mark(8)
             val header = ByteArray(4)

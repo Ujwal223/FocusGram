@@ -186,9 +186,6 @@
                 Object.defineProperty(targetClipboard, '__focusgramPatched', { value: true, configurable: true, writable: true });
             } catch (_) {}
 
-            let originalWriteText;
-            try { originalWriteText = targetClipboard.writeText; } catch (_) {}
-
             const bridgedWriteText = function (text) {
                 try {
                     if (text !== null && text !== undefined) {
@@ -229,8 +226,6 @@
                 try { targetClipboard.writeText = exportedWriteText; } catch (_) {}
             }
 
-            let originalWrite;
-            try { originalWrite = targetClipboard.write; } catch (_) {}
             const bridgedWrite = function (items) {
                 try {
                     if (items && items.length) {
@@ -6262,7 +6257,8 @@
             if (el.closest('[data-fg-dm-composer], [role="dialog"], nav')) continue;
 
             const url = el.getAttribute('href') || '';
-            if (!url || url.startsWith('#') || url.startsWith('javascript:')) continue;
+            const normalizedUrl = url.trim().toLowerCase();
+            if (!normalizedUrl || normalizedUrl.startsWith('#') || /^(?:javascript|data|vbscript):/.test(normalizedUrl)) continue;
             const lower = url.toLowerCase();
             if (lower.includes('/direct/') || lower.includes('/reel/') || lower.includes('/p/')) continue;
             const combinedText = getDmBubbleTextForLink(el);

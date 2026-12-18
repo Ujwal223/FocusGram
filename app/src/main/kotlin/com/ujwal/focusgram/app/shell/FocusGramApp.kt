@@ -653,7 +653,7 @@ fun FocusGramApp() {
             .distinct()
             .toTypedArray()
 
-        Log.i("FocusGramApp", "Launching file picker for cleanMimes: ${cleanMimes.joinToString()}, rawTokens: ${rawTokens.joinToString()}, allowMultiple: $allowMultiple, capture: $capture")
+        Log.i("FocusGramApp", "Launching file picker")
 
         val isAnyMedia = cleanMimes.isEmpty() || cleanMimes.contains("*/*")
         val hasImages = isAnyMedia || cleanMimes.any { it.startsWith("image/") }
