@@ -47,6 +47,8 @@ FocusGram fixes this without modifying Instagram's app or using private APIs. It
 | **Mindfulness Gates** | None | Optional reflection pause, cooldowns, or typing challenge |
 | **App & Chat Lock** | None | Lock the entire app or specific chats with PIN / Fingerprint |
 | **Link Tracking** | Appends tracking tags (`igsh`, `fbclid`) | Automatically stripped before opening or sharing |
+| **DM File Sharing** | Standard Instagram sharing options | Send and save additional document, media, font, ebook, and code formats |
+| **Follow Insights** | No tracked-account follow history | Track follower and following changes for selected accounts |
 | **Data Privacy** | Telemetry and tracking | Zero tracking, zero analytics, 100% on-device |
 
 ---
@@ -91,6 +93,8 @@ FocusGram fixes this without modifying Instagram's app or using private APIs. It
         <li><b>Update Checker</b>: In-app GitHub release notifications with one-tap downloads.</li>
         <li><b>Dynamic Launcher Icons</b>: Custom app icons including OLED Pitch Black, Abstract, and Classic.</li>
         <li><b>Reel History & Local Snapshots</b>: Save and revisit content stored completely offline in Room DB.</li>
+        <li><b>Follow Insights</b>: See follower and following changes for accounts you track.</li>
+        <li><b>DM File Tools</b>: Send DOCX, JSON, CSV, PDF, PPTX, XLSX, audio/video, font, ebook, code, and other files; save documents and files from direct messages.</li>
       </ul>
     </td>
   </tr>

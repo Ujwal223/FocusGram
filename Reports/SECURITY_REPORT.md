@@ -1,52 +1,55 @@
-# Independent Security Assessment and Code Audit
+# Security Assessment and Release Delta Review
 ## FocusGram Android Application
 
-**Document ID:** FG-SEC-2026-AUDIT  
-**Target Application:** FocusGram Android Client  
-**Package Identifier:** `com.ujwal.focusgram` (Standard Edition) / `com.instagram.android` (Uncloned Edition)  
-**Target Commit:** `739533d09e17721076a26283e8f0bf5311d98394`  
-**Target Codebase:** 100% Native Kotlin, Jetpack Compose and Mozilla GeckoView Omni  
-**Target Engine Version:** Mozilla GeckoView Omni `157.0.20260924084938`  
-**Tooling Environment:** Android Gradle Plugin `8.8.2`, Kotlin `2.0.21`, JDK 21  
-**Standard / Baseline:** OWASP Mobile Application Security Verification Standard (MASVS v2.0) and Mobile Security Testing Guide (MSTG)  
-**Assessment Type:** Comprehensive White-Box Source Code Audit, Threat Model Assessment and Cryptographic Review  
-**Auditing Entity:** Multiple AI Agents administered by Developer (Ujwal)  
-**Assessment Period:** October 30, 2026 to November 1, 2026  
-**Assessor Effort:** 12 Person-Days across 3 Specialized Evaluation Roles (Android Architecture, Application Security, Offensive Penetration Testing)  
-**Assessment Result:** **VERIFIED REMEDIATIONS WITH DOCUMENTED RESIDUAL RISKS AND OPERATIONAL BOUNDARIES**
+#### **Document ID:** FG-SEC-2026-RELEASE-DELTA-301
+#### **Package Identifier:** `com.ujwal.focusgram` (Standard Edition) / `com.instagram.android` (Uncloned Edition)
+#### **Target Version:** `3.1.0` (versionCode `301`)
+#### **Target Commit:** `will update once finalized`
+#### **Target Codebase:** Native Kotlin and Jetpack Compose host with Mozilla GeckoView Omni and embedded JavaScript WebExtensions
+#### **Target Engine Version:** Mozilla GeckoView Omni `162.0.20261204170453`
+#### **Tooling Environment:** Android Gradle Plugin `8.8.2`, Kotlin `2.0.21`, JDK 21
+#### **Standard / Baseline:** OWASP Mobile Application Security Verification Standard (MASVS v2.0) and Mobile Security Testing Guide (MSTG)
+#### **Assessment Type:** Maintainer-directed, AI-assisted source review of the 3.1.0 release delta; automated unit tests and Android Lint
+#### **Assessment Responsibility:** Project maintainer; this is not an independent third-party penetration test or certification
+#### **Assessment Date:** December 18, 2026
+#### **Assessment Result:** **PRIOR BASELINE FINDINGS RETAINED; RELEASE DELTA HAS DOCUMENTED PRIVACY AND BUILD-INTEGRITY ITEMS REQUIRING FOLLOW-UP**
 
 ---
 
 ## 1. Executive Summary
 
-FocusGram is an Android client engineered for digital wellness and intentional media consumption. The application embeds a browser runtime (Mozilla GeckoView Omni `157.0.20260924084938`) combined with the FocusGram Content Engine and specialized client-side user scripts. The system enforces usage constraints, content blurring, session timers, and biometric authentication directly on the client device without utilizing reverse-engineered Meta private APIs or binary modifications of the Instagram APK.
+FocusGram is an Android client engineered for digital wellness and intentional media consumption. The application embeds Mozilla GeckoView Omni `162.0.20261204170453`, the FocusGram Content Engine, and client-side user scripts. The 3.1.0 release adds grouped Follow Insights reporting and updates the browser engine. This report updates the earlier source-review baseline; it does not claim that every earlier finding was independently re-tested against this release or that the app has been certified against MASVS.
 
-An independent white-box security assessment was conducted across the FocusGram codebase at commit `739533d09e17721076a26283e8f0bf5311d98394`. The review encompassed all native Kotlin source components, embedded WebExtensions, content injection scripts, cryptographic storage mechanisms, inter-component communication boundaries, and platform manifest declarations. Special analytical focus was directed toward the trust boundaries separating untrusted web content from privileged Android operating system primitives.
+The release delta review targeted commit `73999b96a2ba796577987584c1c340fe85d1bd73`. Source inspection focused on Follow Insights collection, local persistence, avatar hydration, settings propagation, the GeckoView version change, and release-build dependency handling. Runtime attack testing, a full dependency-advisory review, signed release artifact verification, and device-level validation were not performed as part of this update.
 
 ### 1.1 Summary of Findings and Verification Status
 
-During the security assessment and iterative remediation cycles, 8 security and resilience findings were identified, cataloged, and evaluated:
+The earlier baseline report cataloged 8 security and resilience findings. Their original status applies to the earlier target commit `739533d09e17721076a26283e8f0bf5311d98394`; it is not evidence that each item has been re-tested on version 3.1.0. The current release delta review records additional observations in Section 4.10. Current automated checks run for this update are recorded in Section 6.
+
+Baseline finding counts (historical, not a 3.1.0 retest):
 * **0 Critical Severity Findings**
 * **4 Medium Severity Findings** (KeyStore PIN verification timing side-channel, Single-Page Application route parameter DOM injection, local filesystem traversal in custom navigation delegation, and headless session navigation containment with notification data exposure)
 * **3 Low Severity Findings** (Custom download scheme handler protocol redirection, Android 12+ backup and restore extraction rules, and third-party ad container external intent validation)
 * **1 Hardening / Cryptographic Fallback Item** (Android KeyStore master key corruption recovery across major operating system upgrades)
 
-Within the defined Scope of Work, the 8 reported vulnerability findings have undergone source-level remediation and independent verification. Identified residual risks, architectural constraints, and operational boundaries are documented in Section 4.9. Automated regression testing confirmed 27 test classes comprising 179 passing unit test cases with zero failures, alongside zero Android Lint errors.
+The baseline report's remediation statements and risk register are retained as historical records. This update makes no claim of independent verification. Version 3.1.0's local Follow Insights records, CDN avatar requests, extension settings handshake, and Gradle release task require the additional controls and validation described below.
 
 ---
 
-## 2. Assessment Scope, Threat Model and Target Inventory
+## 2. Historical Baseline Scope, Threat Model and Target Inventory
+
+The threat actors and inventory below were documented for the earlier baseline review. The inventory, path labels, and file counts have not been comprehensively re-counted for version 3.1.0; the current review scope is the release delta described in the Executive Summary and Section 4.10.
 
 ### 2.1 Threat Actor Model
 
-The assessment evaluated FocusGram against three primary threat actors:
+The earlier baseline review considered FocusGram against three primary threat actors:
 * **Threat Actor 1 (TA-1: Local Device Attacker):** An adversary possessing temporary physical access to an unlocked device or running an unprivileged third-party application on the same Android OS. The objective is to extract stored credentials, bypass App Lock or Chat Lock, or access local usage records.
 * **Threat Actor 2 (TA-2: Malicious Web Content / Remote Instagram Actor):** An adversary delivering malicious links, injected scripts, crafted DMs, or untrusted media through the Instagram web client. The objective is DOM breakout, local storage traversal, unauthorized intent dispatch, or clipboard manipulation.
 * **Threat Actor 3 (TA-3: Network Adversary):** An adversary performing traffic interception or manipulation on an untrusted Wi-Fi network. The objective is cleartext HTTP interception or TLS downgrade.
 
 ### 2.2 Target Inventory
 
-The evaluation encompassed the entire source tree, asset definitions, and platform configuration files:
+The earlier baseline inventory covered the following source areas and platform configuration categories:
 
 | Subsystem / Module | Source Package or Path | File Count / Artifacts | Security and Trust Scope |
 | :--- | :--- | :--- | :--- |
@@ -111,14 +114,16 @@ flowchart TD
 
 ### 3.1 Trust Boundaries and Security Invariants
 
-1. **Authentication Form Isolation:** Credentials submitted during user sign-in exist inside GeckoView's memory space and network stack. Native Kotlin components maintain zero accessibility bindings, DOM query mechanisms, or input listeners on authentication forms.
+1. **Authentication Data Boundary:** The reviewed scripts do not read credential values in their authentication guards. However, several content scripts (`content.js`, `focusgram_content.js`, `media_downloader.js`, and `dm_watcher.js`) do query the DOM for the presence of login forms and password inputs to detect auth pages. Therefore, the earlier invariant claiming zero DOM queries on authentication pages was too broad; see FG-REL-06. No device-level or dynamic verification was performed.
 2. **WebExtension Native Messaging Isolation:** Communication originating from content scripts or WebExtensions is dispatched across a restricted native messaging port using strict message identifiers. Web pages cannot establish native messaging connections.
 3. **Headless Background Session Navigation Containment:** The headless browser session maintained for direct message alerts is restricted to the Instagram web origin. All outbound external links are blocked at the navigation delegate level.
 4. **Local Data Confidentiality:** All application preferences, screen time records, and reels history entries reside in app-private storage (`/data/data/com.ujwal.focusgram/`) protected by Android UID separation and Linux filesystem DAC/SELinux boundaries. Operating system backup and device migration extraction are disabled by platform policy.
 
 ---
 
-## 4. Comprehensive Vulnerability Findings and Remediation Register
+## 4. Prior-Baseline Vulnerability Findings and Remediation Register
+
+The following FG-SEC-01 through FG-SEC-08 entries are retained from the earlier review of commit `739533d09e17721076a26283e8f0bf5311d98394`. Their statuses are historical and have not been independently revalidated against version 3.1.0 by this release delta review.
 
 ```
 Vulnerability Severity Rating Scale (CVSS v3.1):
@@ -165,7 +170,7 @@ if (isValid) {
 }
 return isValid
 ```
-`MessageDigest.isEqual` inspects every byte in the candidate buffer regardless of when differences occur, guaranteeing an invariant execution time and eliminating timing side-channels.
+For equal-length SHA-256 digest buffers, `MessageDigest.isEqual` avoids the ordinary early-exit behavior of string equality based on the first differing byte. This is a source-level mitigation, not a universal guarantee of constant execution time across the JVM, hardware, or surrounding code; no timing measurement was performed for this report.
 
 * **Retest Status:** **VERIFIED RESOLVED** (Covered in `AppLockSecurityTest.kt`)
 
@@ -516,7 +521,7 @@ function isAuthPage() {
 
 ### 4.9 Documented Residual Risks and Operational Boundaries
 
-To ensure complete transparency matching institutional assurance standards, the following residual risks and boundary assumptions are formally documented:
+The earlier baseline review documented these residual risks and boundary assumptions. Their status in version 3.1.0 has not been comprehensively re-tested:
 
 1. **Client-Side Scripting and DOM Coupling:** All content blocking, unblurring, ghost mode, and notification monitoring operate via client-side CSS rules and DOM observers. Structural DOM updates deployed by Meta to `instagram.com` may temporarily impair element matching until client scripts are updated.
 2. **Low-Entropy PIN Storage Work Factor:** PIN digests in `EncryptedStorage.kt` are computed using single-iteration SHA-256 with a static salt prefix (`"focusgram_salt_v2_" + pin`). While `EncryptedSharedPreferences` encrypts this hash with hardware-backed AES-256-GCM under standard operating conditions, if the database is extracted in an unencrypted state (such as during fallback mode or on a rooted device), a 4-digit PIN keyspace (10,000 combinations) can be cracked offline in under 2 milliseconds. Future hardening should migrate to PBKDF2WithHmacSHA256 (>= 100,000 iterations) or Argon2id.
@@ -524,15 +529,57 @@ To ensure complete transparency matching institutional assurance standards, the 
 4. **Third-Party Ad WebView Mixed Content:** The opt-in rewarded ad container (`AdsterraAdScreen.kt`) configures `mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW` to accommodate syndicated third-party ad network creatives. While `allowFileAccess` and `allowContentAccess` are disabled, network traffic within this specific opt-in container is subject to mixed content loading.
 5. **BiometricPrompt Authentication Gating:** `AppLockScreen` and `ChatLockScreen` utilize AndroidX `BiometricPrompt` as a UI authorization gate (supporting `BIOMETRIC_STRONG` and `BIOMETRIC_WEAK`). Authentication is not bound to a KeyStore `CryptoObject` initialized with `setUserAuthenticationRequired(true)`.
 
+### 4.10 Version 3.1.0 Release Delta Observations
+
+These observations are based on source inspection of commit `73999b96a2ba796577987584c1c340fe85d1bd73`. They are not represented as independently penetration-tested vulnerabilities.
+
+#### FG-REL-01 — Follow Insights stores social-graph metadata in the local Room database
+* **Classification:** Privacy / local-data hardening risk; no CVSS score assigned because this review did not establish an exploitable remote vulnerability.
+* **Observed behavior:** When a user explicitly starts and saves a Follow Insights scan, the app persists the selected account/list, the latest follower/following snapshot (numeric account IDs, usernames, display names, profile-image URLs, and verification flags), and the latest diff report. A rescan replaces the prior snapshot/report; removing a tracked target deletes its associated records. Merely switching the feature off does not appear to delete saved records.
+* **Protection and limitation:** The Room database is in app-private storage and Android backup/device-transfer extraction is disabled in the manifest. The new tables are not encrypted with the app's KeyStore vault; therefore, these records remain readable to a sufficiently privileged attacker on a rooted or otherwise compromised device. This is stronger data than generic usage counters and should be treated as potentially sensitive social-graph information.
+* **Source basis:** `FollowTrackerRepository.kt`, `Entities.kt`, `Daos.kt`, `FocusGramDatabase.kt`, and `AndroidManifest.xml`.
+* **Recommended control:** State the retention/deletion behavior clearly in the UI, provide a clear-all action, and assess whether database-level encryption or reducing stored fields is warranted.
+
+#### FG-REL-02 — Avatar report hydration makes direct requests to Instagram CDNs
+* **Classification:** Documented outbound-data boundary; not a confirmed vulnerability.
+* **Observed behavior:** Follow Insights may fetch up to 40 avatar images from URLs whose host is restricted to `cdninstagram.com` or `fbcdn.net`. Requests omit browser credentials; responses larger than 512 KiB are skipped. Image bytes may be encoded into the local saved diff report. This causes the CDN to receive a request from the device and therefore its ordinary network metadata (such as IP address); the reviewed code did not show a Follow Insights upload endpoint or transmission of the resulting report to FocusGram-operated infrastructure.
+* **Source basis:** `background.js` (`hydrateFollowAvatars`) and `FollowTrackerRepository.kt` (`updateDiffAvatars`).
+* **Recommended control:** Disclose the CDN fetch, preserve the host allowlist and credential omission, and re-review any future changes to the fetch destination or request options.
+
+#### FG-REL-03 — Follow Insights enablement has a startup-state mismatch to validate
+* **Classification:** Unconfirmed privacy-control race; runtime reproduction required.
+* **Observed behavior:** The native `FocusSettings.followTrackerEnabled` default is `false`, while the WebExtension background script initializes its corresponding cached setting to `true`. The native port sends settings when connected, but the reviewed code does not establish that the initial settings message is received before every eligible response-observation callback. Native UI handling buffers list batches in memory, and saving a persistent snapshot requires the explicit scan completion flow. No runtime test was performed to determine whether a disabled feature can briefly observe or buffer a list response during cold startup.
+* **Source basis:** `FocusSettings.kt`, `background.js`, `ExtensionManager.kt`, and `FocusGramApp.kt`.
+* **Recommended control:** Initialize the extension-side setting to `false` and verify by cold-start testing that the opt-out is effective before the first page/network activity. Clear the extension cache when the feature is disabled if the intended policy is immediate cessation of collection.
+
+#### FG-REL-04 — Release minification mutates shared Gradle-cache dependencies
+* **Classification:** Build-integrity and reproducibility risk; release-pipeline hardening required.
+* **Observed behavior:** The `stripGeckoViewNonFreeClasses` Gradle task recursively searches the Gradle user cache and project build directories, then deletes `WebAuthnTokenManager.class` directly from matching GeckoView JAR/AAR archives. Exceptions are silently ignored. This modifies dependency artifacts outside a project-owned transform and can make local builds dependent on cache state or undermine reproducibility. This review did not execute a minified release build or verify the resulting artifact.
+* **Source basis:** `app/build.gradle.kts` (`stripGeckoViewNonFreeClasses` and the `minify*WithR8` task dependency).
+* **Recommended control:** Do not mutate the shared Gradle cache. Replace the operation with a project-scoped artifact transform/copy or an upstream-supported dependency variant, fail visibly on errors, and verify release artifacts from a clean isolated cache before signing.
+
+#### FG-REL-05 — GeckoView 162 dependency advisory status not assessed
+* **Classification:** Release verification gap.
+* **Observed behavior:** The release pins GeckoView Omni `162.0.20261204170453`, up from the baseline's `157.0.20260924084938`. The version declaration was verified, but this report did not review Mozilla security advisories, dependency vulnerability databases, or the exact resolved/transitive artifact checksums.
+* **Recommended control:** Check the selected GeckoView build against Mozilla security advisories and verify resolved dependency provenance before release; do not infer a clean advisory status from the version bump alone.
+
+#### FG-REL-06 — Authentication-page guards inspect credential-control presence
+* **Classification:** Existing privacy-boundary / architecture-invariant mismatch; not evidence that credential contents are collected.
+* **Observed behavior:** Authentication guards in `content.js`, `focusgram_content.js`, `media_downloader.js`, and `dm_watcher.js` query for elements such as `loginForm`, login/signup forms, and password inputs to decide whether to stop processing. The reviewed checks inspect element presence and do not read the field values. This is inconsistent with the former report statement that there are no DOM queries on authentication pages, though it is materially different from reading credentials.
+* **Source basis:** The `isAuthPage()` guards in the four content scripts named above.
+* **Recommended control:** If the intended invariant is that the login DOM must remain entirely uninspected, replace element-based detection with URL/host-only checks and verify auth-flow behavior. Otherwise, narrow the documented invariant to prohibit reading or modifying credential values and continue auditing all script paths for that boundary.
+
 ---
 
 ## 5. OWASP MASVS v2.0 Compliance Matrix
+
+**Important scope limitation:** The matrix below is retained from the earlier baseline review. Its verdicts are not a current MASVS compliance claim for version 3.1.0. The release delta review was narrower and identified the local Follow Insights storage and release-build concerns above; a full control-by-control assessment would be required for a current conformity statement.
 
 | MASVS Identifier | Verification Requirement | Verified FocusGram Technical Mechanism | Compliance Verdict |
 | :--- | :--- | :--- | :---: |
 | **MASVS-STORAGE-1** | Sensitive data is protected from unauthorized access in local storage. | Hardware KeyStore AES-256 GCM encryption via `EncryptedSharedPreferences`. OS cloud backups and device extraction disabled via `data-extraction-rules.xml`. DM deduplication persists only SHA-256 hashes. DataStore and Room protected by Linux UID and SELinux DAC. | **COMPLIANT** |
 | **MASVS-CRYPTO-1** | Standard cryptographic algorithms and secure primitives are used throughout. | AES-256 GCM authenticated encryption for app secrets. SHA-256 digests for PIN verification and notification deduplication. Zero custom ciphers. Documented residual risk regarding PIN KDF iteration count. | **COMPLIANT WITH RESIDUAL RISK** |
-| **MASVS-CRYPTO-2** | Cryptographic verification is resistant to timing side-channel attacks. | Constant-time byte evaluation enforced via `java.security.MessageDigest.isEqual(...)` for all PIN comparisons. | **COMPLIANT** |
+| **MASVS-CRYPTO-2** | Cryptographic verification is resistant to timing side-channel attacks. | Baseline source uses `java.security.MessageDigest.isEqual(...)` on equal-length digest buffers to avoid ordinary content-dependent early exit; no timing measurement was documented. | **BASELINE SOURCE REVIEW ONLY** |
 | **MASVS-AUTH-1** | Biometric and local authentication mechanisms are implemented securely. | Uses AndroidX `BiometricPrompt` supporting `BIOMETRIC_STRONG` and `BIOMETRIC_WEAK` for UI gating. Chat Lock gates individual conversation routes. | **COMPLIANT** |
 | **MASVS-NETWORK-1** | TLS network communication is enforced with modern cipher configurations. | Cleartext HTTP traffic is globally disabled in `network_security_config.xml`. GeckoView utilizes embedded NSS network stack. Ad container documents mixed-content requirement. | **COMPLIANT WITH DOCUMENTED SCOPE** |
 | **MASVS-PLATFORM-1** | Minimal Android system permissions are requested and verified. | Storage and camera permissions are scoped strictly to user media upload/download workflows. `POST_NOTIFICATIONS` requested exclusively upon user opt-in. | **COMPLIANT** |
@@ -544,52 +591,34 @@ To ensure complete transparency matching institutional assurance standards, the 
 
 ## 6. Verification and Empirical Evidence
 
-### 6.1 Automated Unit and Security Test Execution
-The complete automated regression and security test suite was executed against the project source tree:
-```bash
-./gradlew testDebugUnitTest
+### 6.1 Automated Unit Tests
+Executed for the current checkout on December 18, 2026:
+```text
+./gradlew :app:testDebugUnitTest :app:lintDebug
 ```
-* **Execution Summary:** **27 test classes (test suites) comprising 179 unit tests completed, 0 failed, 0 skipped.**
-* **Scope of Verification:**
-  - PIN constant-time equality and hash storage (`AppLockSecurityTest`)
-  - Direct message notification deduplication, chat lock masking, and headless isolation (`DmNotificationTest`)
-  - Media download scheme whitelisting and direct stream piping (`MediaDownloadTest`)
-  - WebExtension and user script integrity (`ContentEngineExtensionAssetsTest`, `UserScriptAssetsTest`, `ReelLockExtensionAssetsTest`)
-  - Navigation containment and domain whitelist parsing (`NavigationContainmentTest`)
-  - Effort friction and breath gate cognitive barrier logic (`EffortFrictionGateTest`, `BreathGateTest`, `CooldownGateTest`)
-  - Database entity isolation and DataStore state flow (`ReelsHistoryLogicTest`, `FocusSettingsTest`, `TwoTierLimitsAndEnhancementsTest`)
+* **Result:** Gradle `BUILD SUCCESSFUL`.
+* **Unit tests:** 29 test suites, 209 tests, 0 failures, 0 errors, 0 skipped, parsed from `app/build/test-results/testDebugUnitTest/` XML reports.
+* This confirms the checked-in unit suite passed; it does not prove runtime behavior on a device, test the disabled-setting startup race, or constitute penetration testing.
 
-### 6.2 Android Lint Static Analysis
-A comprehensive Android Lint audit was executed across all release and debug source sets:
-```bash
-./gradlew lintDebug
-```
-* **Results:** **0 errors, 120 warnings.**
-* **Warning Composition:**
-  - 115 warnings: Density-independent launcher icon asset notices across DPI buckets (`IconDensities`).
-  - 5 warnings: Platform lifecycle notices (`BatteryLife` for battery optimization dialog, `ApplySharedPref` for synchronous commit in migration, `UnusedAttribute` for back callback on older SDKs, `OldTargetApi`).
-* **Report Location:** `app/build/reports/lint-results-debug.html`.
+### 6.2 Android Lint
+* **Result:** 0 errors and 134 warnings in the current `lintDebug` report.
+* **Report:** `app/build/reports/lint-results-debug.html` and `app/build/reports/lint-results-debug.txt`.
+* The warnings were not individually triaged for this release delta review; a successful lint task is not a clean-lint result.
 
-### 6.3 Packaging and Compilation Verification
-The production debug artifact was assembled to confirm DEX packaging, asset inclusion, and native library verification:
-```bash
-./gradlew assembleDebug
-```
-* **Results:** **BUILD SUCCESSFUL in 1m 7s**
-* **Verified Artifacts Generated:**
-  - `FocusGram-v3.0.0-arm64-v8a-debug.apk` (112 MB)
-  - `FocusGram-v3.0.0-armeabi-v7a-debug.apk` (107 MB)
-  - `FocusGram-v3.0.0-x86_64-debug.apk` (119 MB)
-  - `FocusGram-v3.0.0-universal-debug.apk` (267 MB)
-* **Verified Native Engine and Extension Inclusions:**
-  - Mozilla GeckoView Omni engine (`libxul.so` 152.4 MB uncompressed, `libmozglue.so` 1.3 MB)
-  - Embedded Content Engine extension and content scripts (`assets/omni.ja`, `assets/extensions/content-engine/`)
-  - Embedded Reels History and Reel Lock WebExtensions (`assets/reelhistory/`, `assets/reellock/`)
+### 6.3 Build and Artifact Verification
+* `assembleDebug` was not run as part of this update. The 3.0.0 APK sizes and artifact claims from the previous report are historical and are not evidence about the 3.1.0 artifact.
+* A minified release build, signed APK/AAB inspection, clean-cache reproducibility check, and installation/smoke test were not performed.
+* The minified release task is specifically unverified because source inspection found `stripGeckoViewNonFreeClasses` modifying GeckoView archives under the shared Gradle user cache (Section 4.10, FG-REL-04). Do not treat a successful unit-test or lint run as release-artifact verification.
+
+### 6.4 Verification Not Performed
+No device-level dynamic test, network capture, current GeckoView advisory/CVE review, dependency checksum/provenance validation, or independent third-party assessment was performed for this update.
 
 ---
 
 ## 7. Attestation and Final Audit Conclusion
 
-The FocusGram Android application at commit `739533d09e17721076a26283e8f0bf5311d98394` demonstrates a robust, defense-in-depth security architecture. By embedding Mozilla GeckoView Omni as an isolated runtime, the application provides digital wellness controls, content filtering, and direct message alerting without intercepting account credentials, inspecting private direct messages, or transmitting telemetry data off-device.
+This document records a maintainer-directed, AI-assisted source review of the 3.1.0 release delta at commit `73999b96a2ba796577987584c1c340fe85d1bd73`, plus passing unit-test and Lint tasks. It is not an independent security audit, penetration-test report, signed-artifact attestation, or claim of current OWASP MASVS compliance.
 
-Following the verification of remediations across the 8 reported security findings and the documentation of operational boundaries and residual risks, **FocusGram satisfies the verification criteria of the OWASP Mobile Application Security Verification Standard (MASVS v2.0) within the defined Scope of Work.**
+The reviewed delta makes Follow Insights an on-device feature, but its saved social-graph metadata is stored in the app-private Room database without database-level encryption; avatar hydration makes direct credential-free requests to Instagram CDNs. The extension's feature-enable defaults require cold-start validation. Separately, the minified release task mutates GeckoView archives in the shared Gradle cache, and the 3.1.0 GeckoView advisory status has not been assessed. The previous report's absolute statement of zero DOM queries on authentication pages was also incorrect; reviewed guards check for auth-control element presence but do not read those controls' values.
+
+**Release assurance status: NOT COMPLETE.** Before treating the release as security-verified, address or formally accept the Gradle cache mutation risk, test opt-out behavior from a cold start, review GeckoView advisories and resolved dependency provenance, and build/inspect/sign the release artifact using a clean isolated cache. Update the user-facing privacy/retention disclosure for Follow Insights. The historical FG-SEC-01 through FG-SEC-08 remediations remain as previously documented but were not all re-tested against this release.
