@@ -50,7 +50,7 @@ class FeatureEnhancementsAndFixesTest {
             contentEngineJs.contains("focusgram-clipboard://copy?text="))
         assertTrue("focusgram_content.js must send clipboard text directly to Android",
             contentEngineJs.contains("sendNativeMessage('focusgram', message)"))
-        val focusGramApp = getFile("src/main/kotlin/com/ujwal/focusgram/ui/FocusGramApp.kt").readText()
+        val focusGramApp = getFile("src/main/kotlin/com/ujwal/focusgram/app/shell/FocusGramApp.kt").readText()
         assertTrue("Main GeckoSession must install the native message delegate before loading Instagram",
             focusGramApp.contains("attachContentMessageDelegate(sessionManager.session)"))
         assertTrue("focusgram_content.js must bridge Clipboard API calls made by Instagram's page world",
@@ -109,7 +109,7 @@ class FeatureEnhancementsAndFixesTest {
         assertTrue("NavigationDelegate must block /stories under noStories",
             navDelegateFile.contains(".noStories") && navDelegateFile.contains("/stories"))
 
-        val appUiFile = getFile("src/main/kotlin/com/ujwal/focusgram/ui/FocusGramApp.kt").readText()
+        val appUiFile = getFile("src/main/kotlin/com/ujwal/focusgram/app/shell/FocusGramApp.kt").readText()
         assertTrue("FocusGramApp must intercept pending intents for blocked routes",
             appUiFile.contains("settings.noReels") &&
             appUiFile.contains("settings.noDMs") &&
@@ -147,7 +147,7 @@ class FeatureEnhancementsAndFixesTest {
 
     @Test
     fun testPerUserIncrementalNotificationCounterAndTitle() {
-        val dmManagerFile = getFile("src/main/kotlin/com/ujwal/focusgram/feature/notifications/DmNotificationManager.kt").readText()
+        val dmManagerFile = getFile("src/main/kotlin/com/ujwal/focusgram/features/notifications/DmNotificationManager.kt").readText()
 
         // Verify title uses sender nickname/first name, not generic FocusGram
         assertTrue("Notification title must use sender name when not chat locked",
@@ -242,14 +242,14 @@ class FeatureEnhancementsAndFixesTest {
         assertTrue("dm_watcher must run scanTitleBadge",
             dmWatcherJs.contains("scanTitleBadge()"))
 
-        val dmServiceFile = getFile("src/main/kotlin/com/ujwal/focusgram/feature/notifications/DmNotificationService.kt").readText()
+        val dmServiceFile = getFile("src/main/kotlin/com/ujwal/focusgram/features/notifications/DmNotificationService.kt").readText()
         assertFalse("DmNotificationService must never call stopForeground(STOP_FOREGROUND_REMOVE) which crashes background service on Android 12+",
             dmServiceFile.contains("stopForeground(STOP_FOREGROUND_REMOVE)"))
     }
 
     @Test
     fun testHeadlessSessionLifecycleAndResourceTeardown() {
-        val dmServiceFile = getFile("src/main/kotlin/com/ujwal/focusgram/feature/notifications/DmNotificationService.kt").readText()
+        val dmServiceFile = getFile("src/main/kotlin/com/ujwal/focusgram/features/notifications/DmNotificationService.kt").readText()
 
         assertTrue("ACTION_APP_FOREGROUND must stop headless session",
             dmServiceFile.contains("ACTION_APP_FOREGROUND ->") &&
@@ -259,8 +259,8 @@ class FeatureEnhancementsAndFixesTest {
             dmServiceFile.contains("stopForegroundAndRemove()") &&
             dmServiceFile.contains("stopSelf()"))
 
-        val applicationFile = getFile("src/main/kotlin/com/ujwal/focusgram/FocusGramApp.kt").readText()
-        val activityFile = getFile("src/main/kotlin/com/ujwal/focusgram/MainActivity.kt").readText()
+        val applicationFile = getFile("src/main/kotlin/com/ujwal/focusgram/app/FocusGramApp.kt").readText()
+        val activityFile = getFile("src/main/kotlin/com/ujwal/focusgram/app/MainActivity.kt").readText()
         assertFalse("Application startup must not race a visible activity by starting the DM FGS",
             applicationFile.contains("DmNotificationService.start(this)"))
         assertFalse("Activity creation must not start a DM FGS that onResume immediately stops",
@@ -319,7 +319,7 @@ class FeatureEnhancementsAndFixesTest {
         assertTrue("Debounce must be 50ms for instant reactivity",
             dmWatcherJs.contains("}, 50);"))
 
-        val dmManagerFile = getFile("src/main/kotlin/com/ujwal/focusgram/feature/notifications/DmNotificationManager.kt").readText()
+        val dmManagerFile = getFile("src/main/kotlin/com/ujwal/focusgram/features/notifications/DmNotificationManager.kt").readText()
 
         assertTrue("DmNotificationManager must implement cancelAllDmNotifications",
             dmManagerFile.contains("fun cancelAllDmNotifications()"))
@@ -458,5 +458,179 @@ class FeatureEnhancementsAndFixesTest {
         assertTrue("focusgram_content.js must extract URLs from dialogs and reject bare root URLs",
             contentEngineJs.contains("function extractUrlFromDialog") &&
             contentEngineJs.contains("isBareInstagramRootUrl"))
+    }
+
+    @Test
+    fun testDmExtendedUploadAndMediaDownloadsAndResumeRecovery() {
+        val dmDropBridgeJs = getFile("src/main/assets/extensions/content-engine/dm_drop_bridge.js").readText()
+        assertTrue("dm_drop_bridge.js must fall back to paste and composer file input when dropzone is absent",
+            dmDropBridgeJs.contains("tryPasteOnDmTextbox") &&
+            dmDropBridgeJs.contains("tryInstagramComposerFileInput") &&
+            dmDropBridgeJs.contains("fgBypassNativeIntercept"))
+
+        val nativeFeelJs = getFile("src/main/assets/scripts/native_feel.js").readText()
+        assertTrue("native_feel.js must honor fgBypassNativeIntercept on fallback file input injection",
+            nativeFeelJs.contains("fgBypassNativeIntercept") &&
+            nativeFeelJs.contains("tryNativePasteAndInputFallback"))
+
+        val contentEngineJs = getFile("src/main/assets/extensions/content-engine/focusgram_content.js").readText()
+        assertTrue("focusgram_content.js must extend DM download controls to images, videos, GIFs, and voice messages",
+            contentEngineJs.contains("isDmVisualImage") &&
+            contentEngineJs.contains("isDmVoiceMessageControl") &&
+            contentEngineJs.contains("extractDmMediaUrlFromFiber") &&
+            contentEngineJs.contains("fetchDmBlobWithFallback"))
+        val dmDownloadFunctionStart = contentEngineJs.indexOf("async function downloadDmAttachment")
+        val dmHttpHandoffIndex = contentEngineJs.indexOf("if (/^https?:/i.test(rawUrl))", dmDownloadFunctionStart)
+        val dmBlobFallbackIndex = contentEngineJs.indexOf("fetchDmBlobWithFallback(rawUrl)", dmDownloadFunctionStart)
+        assertTrue("HTTP DM media must use the native download scheme before any blob conversion",
+            contentEngineJs.contains("focusgram-download://dm?url=") &&
+            dmHttpHandoffIndex >= 0 && dmBlobFallbackIndex > dmHttpHandoffIndex)
+        assertTrue("DM download filenames must follow the actual media MIME type, including MP4-backed GIFs",
+            contentEngineJs.contains("currentExt !== ext") &&
+            contentEngineJs.contains("if (el.tagName === 'VIDEO' || mediaKind === 'video')"))
+        assertTrue("DM media detection must support article/message containers and GIF-labeled looping video",
+            contentEngineJs.contains("function findDmMessageContainer") &&
+            contentEngineJs.contains("[aria-roledescription=\"message\"], [role=\"article\"]") &&
+            contentEngineJs.contains("videoAriaLabel === 'gif'") &&
+            contentEngineJs.contains("/\\bgif\\b/.test(videoLabel)"))
+        assertTrue("Expanded DM image dialogs and waveform-based voice messages must be downloadable",
+            contentEngineJs.contains("function findExpandedDmImageDialog") &&
+            contentEngineJs.contains("[role=\"dialog\"][aria-modal=\"true\"] img") &&
+            contentEngineJs.contains("hasWaveform") &&
+            contentEngineJs.contains("Audio progress bar"))
+        assertTrue("DM media scans must include portaled content outside the main element",
+            contentEngineJs.contains("document.querySelectorAll('[aria-roledescription=\"message\"] video") &&
+            contentEngineJs.contains("[role=\"dialog\"][aria-modal=\"true\"] img"))
+        assertTrue("The split-view /direct/inbox/ route must activate DM controls when a thread is open",
+            contentEngineJs.contains("normalizedPath !== '/direct/inbox'") &&
+            contentEngineJs.contains("voice message\\b/i.test(button.textContent") &&
+            contentEngineJs.contains("findExpandedDmImageDialog(img)"))
+
+        val sessionManagerKt = getFile("src/main/kotlin/com/ujwal/focusgram/core/engine/GeckoSessionManager.kt").readText()
+        assertTrue("GeckoSessionManager must recover killed or crashed child sessions",
+            sessionManagerKt.contains("override fun onKill") &&
+            sessionManagerKt.contains("override fun onCrash") &&
+            sessionManagerKt.contains("recoverSessionIfNeeded"))
+
+        val geckoViewContainerKt = getFile("src/main/kotlin/com/ujwal/focusgram/features/webview/GeckoViewContainer.kt").readText()
+        assertTrue("GeckoViewContainer must resume session and re-layout on ON_START/ON_RESUME",
+            geckoViewContainerKt.contains("Lifecycle.Event.ON_START") &&
+            geckoViewContainerKt.contains("Lifecycle.Event.ON_RESUME"))
+
+        val extensionManagerKt = getFile("src/main/kotlin/com/ujwal/focusgram/core/engine/ExtensionManager.kt").readText()
+        val dmServiceKt = getFile("src/main/kotlin/com/ujwal/focusgram/features/notifications/DmNotificationService.kt").readText()
+        assertTrue("Background DM headless session must be isolated from foreground auth/navigation state",
+            extensionManagerKt.contains("BACKGROUND_DM_ALLOWED_ACTIONS") &&
+            dmServiceKt.contains("isBackgroundDmSession = true"))
+    }
+
+    @Test
+    fun testGeckoStartupPreloadingAndDuplicateLoadAvoidance() {
+        val applicationFile = getFile("src/main/kotlin/com/ujwal/focusgram/app/FocusGramApp.kt").readText()
+        assertTrue("Application startup must preload the configured Instagram route",
+            applicationFile.contains("sessionManager.openAndLoad(initialUrl)"))
+
+        val runtimeManagerFile = getFile("src/main/kotlin/com/ujwal/focusgram/core/engine/GeckoRuntimeManager.kt").readText()
+        assertTrue("RuntimeManager must own one reusable primary session",
+            runtimeManagerFile.contains("val sessionManager: GeckoSessionManager") &&
+                runtimeManagerFile.contains("sessionManager = GeckoSessionManager(runtime)"))
+
+        val shellFile = getFile("src/main/kotlin/com/ujwal/focusgram/app/shell/FocusGramApp.kt").readText()
+        assertTrue("Visible shell must reuse the prewarmed primary session",
+            shellFile.contains("geckoManager.sessionManager"))
+
+        val sessionManagerFile = getFile("src/main/kotlin/com/ujwal/focusgram/core/engine/GeckoSessionManager.kt").readText()
+        assertTrue("Shell load must avoid restarting a startup request already in progress",
+            sessionManagerFile.contains("lastRequestedUri == initialUrl && _isLoading.value") &&
+                sessionManagerFile.contains("session.setActive(true)"))
+    }
+
+    @Test
+    fun testStoriesLoadingAndFollowInsightsRewardGates() {
+        val sessionManagerFile = getFile("src/main/kotlin/com/ujwal/focusgram/core/engine/GeckoSessionManager.kt").readText()
+        assertTrue("Stories routes must not remain stuck in loading state",
+            sessionManagerFile.contains("val isStoriesRoute") &&
+                sessionManagerFile.contains("_isLoading.value = !isStoriesRoute") &&
+                sessionManagerFile.contains("lowerUrl.contains(\"/stories/\")"))
+
+        val followScreenFile = getFile("src/main/kotlin/com/ujwal/focusgram/pages/follow_insights/FollowInsightsScreen.kt").readText()
+        assertTrue("First tracked account must require the rewarded action",
+            followScreenFile.contains("targets.isEmpty() && onWatchAdWithReward != null") &&
+                followScreenFile.contains("onWatchAdWithReward(addAction)"))
+        assertTrue("Enabling the floating tracker chip must require the rewarded action",
+            followScreenFile.contains("enabled && onWatchAdWithReward != null") &&
+                followScreenFile.contains("settingsRepository.setFollowTrackerEnabled(true)"))
+
+        val settingsFile = getFile("src/main/kotlin/com/ujwal/focusgram/core/model/FocusSettings.kt").readText()
+        val repositoryFile = getFile("src/main/kotlin/com/ujwal/focusgram/core/datastore/SettingsRepository.kt").readText()
+        assertTrue("Follow tracker chip default must be disabled",
+            settingsFile.contains("val followTrackerEnabled: Boolean = false") &&
+                repositoryFile.contains("followTrackerEnabled = prefs[KEY_FOLLOW_TRACKER_ENABLED] ?: false"))
+
+        val shellFile = getFile("src/main/kotlin/com/ujwal/focusgram/app/shell/FocusGramApp.kt").readText()
+        assertFalse("Application shell must not prewarm the ad WebView outside the ad screen",
+            shellFile.contains("AdPreloader.prewarm") || shellFile.contains("AdPreloader"))
+    }
+
+    @Test
+    fun testAdRetryUpdatePreservationAndVersionBump() {
+        val adFile = getFile("src/main/kotlin/com/ujwal/focusgram/pages/rewarded_ad/AdsterraAdScreen.kt").readText()
+        assertTrue("Failed ads must receive exactly one automatic reload before blocked state",
+            adFile.contains("var adRetryCount") &&
+                adFile.contains("if (adRetryCount == 0)") &&
+                adFile.contains("adRetryCount = 1") &&
+                adFile.contains("adLoadStatus = \"blocked\""))
+
+        val repositoryFile = getFile("src/main/kotlin/com/ujwal/focusgram/core/datastore/SettingsRepository.kt").readText()
+        assertTrue("Existing app data must not infer a fresh first run after updates",
+            repositoryFile.contains("hasExistingPreferences") &&
+                repositoryFile.contains("hasExistingDatabase") &&
+                repositoryFile.contains("!hasExistingPreferences && !hasExistingDatabase"))
+
+        val gradleFile = getFile("build.gradle.kts").readText()
+        assertTrue("App base version must advance without decreasing version code",
+            gradleFile.contains("versionCode = 301") &&
+                gradleFile.contains("versionName = \"3.1.0\""))
+
+        val updateCheckerFile = getFile("src/main/kotlin/com/ujwal/focusgram/features/updates/UpdateCheckerService.kt").readText()
+        assertTrue("Update checker fallback version must match app version",
+            updateCheckerFile.contains("\"3.1.0\""))
+    }
+
+    @Test
+    fun testFollowInsightsDoneNavigationAndGroupedLists() {
+        val shellFile = getFile("src/main/kotlin/com/ujwal/focusgram/app/shell/FocusGramApp.kt").readText()
+        assertTrue("Saving a follow scan must return to the Follow Insights screen",
+            shellFile.contains("activeFollowDiffResult = null") &&
+                shellFile.contains("destination = AppDestination.FOLLOW_INSIGHTS"))
+
+        val screenFile = getFile("src/main/kotlin/com/ujwal/focusgram/pages/follow_insights/FollowInsightsScreen.kt").readText()
+        assertTrue("Following and Followers must be grouped by username",
+            screenFile.contains("targets.groupBy") &&
+                screenFile.contains("items(targetGroups"))
+        assertTrue("Grouped account cards must show separate list controls",
+            screenFile.contains("Check \${groupedType.displayLabel}") &&
+                screenFile.contains("pendingDeleteTargets = groupTargets"))
+        assertTrue("A grouped account must load every available saved report from its tracked lists",
+            screenFile.contains(".filter { it.lastCheckedAt > 0L }") &&
+                screenFile.contains("mapNotNull { repository.getSavedReport(it.targetKey) }") &&
+                screenFile.contains("onOpenReports(reports)"))
+        assertTrue("If only one saved report exists, the available report must still open",
+            screenFile.contains("if (reports.size == 1)") &&
+                screenFile.contains("onOpenReport(reports.single())"))
+        assertTrue("Grouped cards must offer one combined report action",
+            screenFile.contains("See Following & Followers Reports") &&
+                screenFile.contains("onOpenReports: (List<FollowDiffResult>) -> Unit"))
+
+        val reportSheetFile = getFile("src/main/kotlin/com/ujwal/focusgram/features/followtracker/FollowDiffResultsSheet.kt").readText()
+        assertTrue("Combined reports must retain separate list semantics and allow switching between them",
+            reportSheetFile.contains("results: List<FollowDiffResult>") &&
+                reportSheetFile.contains("selectedReportIndex") &&
+                reportSheetFile.contains("report.listType.displayLabel") &&
+                    reportSheetFile.contains("if (orderedResults.size > 1)") &&
+                reportSheetFile.contains("FollowDiffResultsSheet(\n        results = listOf(result)"))
+        assertTrue("The app shell must display all grouped reports in the combined report sheet",
+            shellFile.contains("activeCombinedFollowDiffResults = reports") &&
+                shellFile.contains("results = activeCombinedFollowDiffResults"))
     }
 }

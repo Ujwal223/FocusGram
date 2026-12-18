@@ -20,19 +20,29 @@
         error: function () { if (_rawConsole && _rawConsole.error) _rawConsole.error.apply(_rawConsole, arguments); }
     };
 
+    function isNotesInboxLanding() {
+        const path = (window.location.pathname || '').toLowerCase().replace(/\/+$/, '') || '/';
+        return path === '/direct' || path === '/direct/inbox';
+    }
+
     // If running in the headless background direct message session, bail out immediately.
     // The background session only monitors incoming DMs via dm_watcher.js and must never
     // inject foreground UI bars, report URL changes, trigger theme changes, or hijack ports.
     try {
         const ua = navigator.userAgent || '';
         const href = (window.location.href || '').toLowerCase();
-        if (ua.includes('FocusGramBgDm') || href.includes('focusgram_bg_dm=1')) {
+        if (ua.includes('FocusGramBgDm') || href.includes('focusgram_bg_dm=1') || href.includes('focusgram_bg_dm%3d1')) {
             return;
         }
     } catch (_) {}
 
     function postToNative(message) {
         if (!message) return;
+        const isFollowBatch = message.action === 'followListBatch';
+        const followMeta = isFollowBatch ? {
+            listType: String(message.listType || ''),
+            userCount: Array.isArray(message.users) ? message.users.length : 0
+        } : null;
         try {
             if (typeof browser !== 'undefined' && browser.runtime) {
                 // Deliver directly to Android from this tab's GeckoSession. The
@@ -40,13 +50,23 @@
                 // don't expose native messaging to content scripts.
                 const forwardToBackground = function () {
                     if (typeof browser.runtime.sendMessage === 'function') {
-                        browser.runtime.sendMessage(message).catch(() => {});
+                        browser.runtime.sendMessage(message).then(() => {
+                            if (isFollowBatch) console.debug('[FocusGram Follow Insights] page forwarded through background', followMeta);
+                        }).catch((error) => {
+                            if (isFollowBatch) console.debug('[FocusGram Follow Insights] background forwarding failed', String(error && error.name || 'error'));
+                        });
                     }
                 };
                 if (typeof browser.runtime.sendNativeMessage === 'function') {
                     try {
-                        browser.runtime.sendNativeMessage('focusgram', message).catch(forwardToBackground);
+                        browser.runtime.sendNativeMessage('focusgram', message).then(() => {
+                            if (isFollowBatch) console.debug('[FocusGram Follow Insights] native message sent', followMeta);
+                        }).catch((error) => {
+                            if (isFollowBatch) console.debug('[FocusGram Follow Insights] native messaging failed; trying background', String(error && error.name || 'error'));
+                            forwardToBackground();
+                        });
                     } catch (_) {
+                        if (isFollowBatch) console.debug('[FocusGram Follow Insights] native messaging threw; trying background');
                         forwardToBackground();
                     }
                 } else if (typeof browser.runtime.sendMessage === 'function') {
@@ -66,6 +86,7 @@
 
         function sanitizeUrlsInText(raw) {
             if (!raw || typeof raw !== 'string') return raw;
+            if (typeof currentSettings !== 'undefined' && currentSettings.sanitizeLinks === false) return raw;
             try {
                 return raw.replace(/https?:\/\/[^\s"'<>]+/gi, function (match) {
                     try {
@@ -184,11 +205,8 @@
                         }
                     }
                 } catch (_) {}
-                if (typeof originalWriteText === 'function') {
-                    try {
-                        return originalWriteText.apply(this, arguments);
-                    } catch (_) {}
-                }
+                // Android writes the sanitized text. Suppress the page's original
+                // write so its raw tracking URL cannot replace the cleaned clipboard.
                 if (pageWin.Promise && typeof pageWin.Promise === 'function') {
                     return pageWin.Promise.resolve();
                 }
@@ -232,11 +250,8 @@
                         }
                     }
                 } catch (_) {}
-                if (typeof originalWrite === 'function') {
-                    try {
-                        return originalWrite.apply(this, arguments);
-                    } catch (_) {}
-                }
+                // Native FocusGram writes sanitized content; prevent the raw page
+                // clipboard payload from overwriting it.
                 if (pageWin.Promise && typeof pageWin.Promise === 'function') {
                     return pageWin.Promise.resolve();
                 }
@@ -289,6 +304,7 @@
                             report(text);
                         }
                     } catch (_) {}
+                    return true;
                 }
                 return origExec.apply(this, arguments);
             };
@@ -577,24 +593,24 @@
     // Absolute black-box boundary: if on any auth/login page,
     // do NOT touch the DOM, do NOT inject styles, do NOT install interceptors.
     if (isAuthPage()) {
-        postToNative({ action: 'authStateChanged', isAuthenticated: false, isAuthPage: true });
+        postToNative({ action: 'authStateChanged', isAuthenticated: false, isAuthPage: true, url: window.location.href });
         let authCheckInterval = setInterval(() => {
             if (!isAuthPage()) {
                 clearInterval(authCheckInterval);
-                postToNative({ action: 'authStateChanged', isAuthenticated: true, isAuthPage: false });
+                postToNative({ action: 'authStateChanged', isAuthenticated: true, isAuthPage: false, url: window.location.href });
                 window.location.reload();
             }
         }, 1000);
         return;
     } else {
-        postToNative({ action: 'authStateChanged', isAuthenticated: true, isAuthPage: false });
+        postToNative({ action: 'authStateChanged', isAuthenticated: true, isAuthPage: false, url: window.location.href });
     }
 
     // Re-verify login form presence when DOM content finishes loading on root path
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', () => {
             if (isAuthPage()) {
-                postToNative({ action: 'authStateChanged', isAuthenticated: false, isAuthPage: true });
+                postToNative({ action: 'authStateChanged', isAuthenticated: false, isAuthPage: true, url: window.location.href });
             }
         }, { once: true });
     }
@@ -648,6 +664,7 @@
         customBioFontsEnabled: true,
         followTrackerEnabled: true,
         dmExtendedFileUploadEnabled: true,
+        sanitizeLinks: true,
         ghostModeEnabled: false,
         ghostHideStorySeen: true,
         ghostHideDirectSeen: true,
@@ -747,6 +764,7 @@
             (function setupClipboardBridge() {
                 function sanitizeUrlsInText(raw) {
                     if (!raw || typeof raw !== 'string') return raw;
+                    if (window.__FOCUSGRAM_CONFIG__ && window.__FOCUSGRAM_CONFIG__.sanitizeLinks === false) return raw;
                     try {
                         return raw.replace(/https?:\/\/[^\s"'<>]+/gi, function (match) {
                             try {
@@ -1274,15 +1292,7 @@
                             const bridgedWriteText = function (text) {
                                 forwardToNative(text);
                                 if (pageWin.Promise && typeof pageWin.Promise === 'function') {
-                                    return new pageWin.Promise(function (resolve) {
-                                        try {
-                                            if (typeof originalWriteText === 'function') {
-                                                originalWriteText.apply(this, arguments).then(resolve, resolve);
-                                                return;
-                                            }
-                                        } catch (_) {}
-                                        resolve();
-                                    });
+                                    return pageWin.Promise.resolve();
                                 }
                                 return Promise.resolve();
                             };
@@ -1969,11 +1979,11 @@
                         target = document.querySelector('a[href*="/reels"]') ||
                                  document.querySelector('svg[aria-label="Reels"]')?.closest('a');
                     } else if (path.includes('direct')) {
-                        target = document.querySelector('svg[aria-label="Messages"]')?.closest('a') ||
-                                 document.querySelector('svg[aria-label="Direct"]')?.closest('a') ||
-                                 document.querySelector('svg[aria-label="Chats"]')?.closest('a') ||
-                                 document.querySelector('a[href*="/direct/inbox"]') ||
-                                 document.querySelector('a[href*="/direct"]');
+                        const directPath = new URL(path, window.location.origin).pathname;
+                        window.location.assign(directPath === '/direct' || directPath === '/direct/' || directPath.startsWith('/direct/inbox')
+                            ? 'https://www.instagram.com/direct/inbox/'
+                            : new URL(path, window.location.origin).href);
+                        return true;
                     } else {
                         target = document.querySelector(\`a[href="\${path}"]\`) ||
                                  document.querySelector(\`a[href="\${path}/"]\`);
@@ -1984,11 +1994,6 @@
                         target.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true, view: window }));
                         target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }));
                         target.click();
-                        return;
-                    }
-
-                    if (path.includes('direct') || path.startsWith('/direct')) {
-                        window.location.assign('https://www.instagram.com/direct/inbox/');
                         return;
                     }
 
@@ -2203,7 +2208,8 @@
                 blockSuggested: !!currentSettings.hideSuggestedPosts,
                 blockAutoplay: currentSettings.noAutoplay !== false,
                 storySearchEnabled: currentSettings.storySearchEnabled !== false,
-                customBioFontsEnabled: currentSettings.customBioFontsEnabled !== false
+                customBioFontsEnabled: currentSettings.customBioFontsEnabled !== false,
+                sanitizeLinks: currentSettings.sanitizeLinks !== false
             }
         }, "*");
     }
@@ -2349,10 +2355,7 @@
             }
 
             /* Reels fixed scroller */
-            [data-fg-reel-scroller],
-            div[style*="position: fixed"][style*="overflow-y: scroll"],
-            div[style*="position: fixed"][style*="overflow-y: auto"],
-            div[style*="position: fixed"][style*="overflow: scroll"] {
+            [data-fg-reel-scroller] {
                 bottom: 0px !important;
                 height: 100% !important;
                 max-height: none !important;
@@ -2361,8 +2364,6 @@
                 overscroll-behavior-y: contain !important;
                 -webkit-overflow-scrolling: touch !important;
                 touch-action: pan-y !important;
-                will-change: scroll-position !important;
-                contain: strict !important;
             }
 
             /* Container full-bleed lock for Reels */
@@ -2382,10 +2383,7 @@
 
             /* Each Reel Card & Video Container: GPU accelerated layer & layout isolation */
             [data-fg-reel-card],
-            [data-fg-reel],
-            html[data-fg-island="FLOATING"] main section,
-            html[data-fg-island="FLOATING"] main article,
-            html[data-fg-island="FLOATING"] div[role="region"] {
+            [data-fg-reel] {
                 height: 100% !important;
                 min-height: 100% !important;
                 max-height: 100% !important;
@@ -2395,9 +2393,6 @@
                 background-color: #000000 !important;
                 scroll-snap-align: start !important;
                 scroll-snap-stop: normal !important;
-                contain: layout paint !important;
-                will-change: transform !important;
-                transform: translateZ(0) !important;
             }
 
             /* Video scaling: edge-to-edge presentation */
@@ -2487,6 +2482,122 @@
             div:has(> input[placeholder*="comment" i]),
             div:has(> textarea[placeholder*="comment" i]) {
                 bottom: 0px !important;
+            }
+        `;
+
+        if (currentSettings.dmExtendedFileUploadEnabled !== false) {
+            css += `
+                /* DM composer attach control for extended file uploads */
+                body.focusgram-direct form:has([role="textbox"]),
+                body.focusgram-direct form:has(textarea),
+                body.focusgram-direct div:has(> [role="textbox"]),
+                body.focusgram-direct div:has(> textarea) {
+                    max-width: 100% !important;
+                    overflow: visible !important;
+                }
+                body.focusgram-direct [data-fg-dm-composer] [role="list"],
+                body.focusgram-direct form:has(input[type="file"]) [role="list"],
+                body.focusgram-direct form:has(input[type="file"]) > div {
+                    max-width: 100% !important;
+                }
+                body.focusgram-direct [data-fg-dm-attach-btn="1"] {
+                    display: inline-flex !important;
+                    align-items: center !important;
+                    justify-content: center !important;
+                    position: relative !important;
+                    z-index: 50 !important;
+                    width: 34px !important;
+                    height: 34px !important;
+                    min-width: 34px !important;
+                    border-radius: 9999px !important;
+                    border: none !important;
+                    background: rgba(128, 128, 128, 0.14) !important;
+                    color: inherit !important;
+                    cursor: pointer !important;
+                    flex-shrink: 0 !important;
+                    margin: 0 4px !important;
+                    padding: 0 !important;
+                    pointer-events: auto !important;
+                    transition: transform 0.12s ease, background-color 0.15s ease !important;
+                    -webkit-tap-highlight-color: transparent !important;
+                }
+                body.focusgram-direct [data-fg-dm-attach-btn="1"]:active {
+                    transform: scale(0.92) !important;
+                    background: rgba(128, 128, 128, 0.28) !important;
+                }
+                body.focusgram-direct [data-fg-dm-attach-btn="1"] svg {
+                    width: 18px !important;
+                    height: 18px !important;
+                    display: block !important;
+                    pointer-events: none !important;
+                }
+            `;
+        }
+
+        /* DM attachment download buttons are independent of the upload toggle. */
+        css += `
+            body.focusgram-direct,
+            body.focusgram-direct main [role="grid"] {
+                max-width: 100vw !important;
+                overflow-x: hidden !important;
+            }
+            body.focusgram-direct main [role="grid"],
+            body.focusgram-direct main [role="row"],
+            body.focusgram-direct main [role="listitem"],
+            body.focusgram-direct main [data-fg-dm-file-card="1"],
+            body.focusgram-direct main [data-fg-dm-dl-bound="1"] {
+                max-width: 100% !important;
+                min-width: 0 !important;
+                box-sizing: border-box !important;
+            }
+            body.focusgram-direct main [data-fg-dm-file-card="1"] {
+                width: auto !important;
+                flex-shrink: 1 !important;
+                max-width: min(76vw, 100%) !important;
+                overflow: hidden !important;
+            }
+            body.focusgram-direct main [role="row"] div,
+            body.focusgram-direct main [role="row"] span,
+            body.focusgram-direct main [role="listitem"] div,
+            body.focusgram-direct main [role="listitem"] span,
+            body.focusgram-direct main [data-fg-dm-file-card="1"] *,
+            body.focusgram-direct main [data-fg-dm-dl-bound="1"],
+            body.focusgram-direct main [data-fg-dm-dl-bound="1"] * {
+                max-width: 100% !important;
+                min-width: 0 !important;
+                flex-shrink: 1 !important;
+                overflow-wrap: anywhere !important;
+                word-break: break-word !important;
+                white-space: normal !important;
+            }
+            body.focusgram-direct [data-fg-dm-file-dl="1"] {
+                display: inline-flex !important;
+                align-items: center !important;
+                justify-content: center !important;
+                width: 28px !important;
+                height: 28px !important;
+                min-width: 28px !important;
+                border-radius: 9999px !important;
+                border: 1px solid rgba(255, 255, 255, 0.22) !important;
+                background: rgba(20, 20, 24, 0.78) !important;
+                color: #ffffff !important;
+                cursor: pointer !important;
+                flex-shrink: 0 !important;
+                margin: 4px 0 0 0 !important;
+                padding: 0 !important;
+                z-index: 20 !important;
+                pointer-events: auto !important;
+                box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35) !important;
+                transition: transform 0.12s ease !important;
+                -webkit-tap-highlight-color: transparent !important;
+            }
+            body.focusgram-direct [data-fg-dm-file-dl="1"]:active {
+                transform: scale(0.9) !important;
+            }
+            body.focusgram-direct [data-fg-dm-file-dl="1"] svg {
+                width: 15px !important;
+                height: 15px !important;
+                display: block !important;
             }
         `;
 
@@ -2675,12 +2786,12 @@
             `;
         }
 
-        if (currentSettings.hideNotesTray) {
+        if (currentSettings.hideNotesTray && isNotesInboxLanding()) {
             css += `
-                html[data-fg-direct][data-fg-direct-inbox] ul:has(li .xsnw5ke),
-                html[data-fg-direct][data-fg-direct-inbox] div[role="presentation"][data-interactable]:has(ul),
-                html[data-fg-direct][data-fg-direct-inbox] div:has(> div > div > ul:has(li .xsnw5ke)),
-                html[data-fg-direct][data-fg-direct-inbox] div[data-fg-notes-tray="true"] {
+                html[data-fg-direct-inbox="true"] ul:has(li .xsnw5ke),
+                html[data-fg-direct-inbox="true"] div[role="presentation"][data-interactable]:has(ul:has(li .xsnw5ke)),
+                html[data-fg-direct-inbox="true"] div:has(> div > div > ul:has(li .xsnw5ke)),
+                html[data-fg-direct-inbox="true"] div[data-fg-notes-tray="true"] {
                     display: none !important;
                     visibility: hidden !important;
                     height: 0 !important;
@@ -2822,13 +2933,10 @@
                 }
             });
 
-            if (currentSettings.hideNotesTray) {
+            if (currentSettings.hideNotesTray && isNotesInboxLanding()) {
                 document.querySelectorAll('div.x1c4vz4f, div[role="presentation"][data-interactable]').forEach(container => {
                     if (container.querySelector('ul') || container.querySelector('.xsnw5ke')) {
-                        container.setAttribute('data-fg-notes-tray', 'true');
-                        container.style.setProperty('display', 'none', 'important');
-                        container.style.setProperty('visibility', 'hidden', 'important');
-                        container.style.setProperty('height', '0px', 'important');
+                        hideNotesTrayElement(container);
                     }
                 });
             }
@@ -3452,8 +3560,8 @@
     }, true);
 
     function isDirectInboxPath(path) {
-        const p = (path || '').toLowerCase();
-        return p === '/direct' || p === '/direct/' || p === '/direct/inbox' || p.startsWith('/direct/inbox/');
+        const p = (path || '').toLowerCase().replace(/\/+$/, '') || '/';
+        return p === '/direct' || p === '/direct/inbox';
     }
 
     function isSafeNotesTrayContainer(el) {
@@ -3461,40 +3569,114 @@
         if (/^(MAIN|NAV|HEADER|ARTICLE|FORM)$/.test(el.tagName) || el.id === 'react-root') return false;
         if (/^(main|grid|feed|tablist|banner|navigation)$/.test(el.getAttribute('role') || '')) return false;
         if (el.closest('[role="dialog"], [aria-modal="true"], article, form, [role="tablist"]')) return false;
-        if (el.querySelector('main, nav, header, [role="navigation"], [role="dialog"], article, form, [role="textbox"], textarea, input, [role="tablist"], a[href*="/direct/t/"], [role="row"], [role="grid"]')) return false;
+        if (el.querySelector('main, nav, header, [role="navigation"], [role="banner"], [role="dialog"], [aria-modal="true"], article, form, [role="textbox"], textarea, input, [role="tablist"], [role="tab"], a[href*="/direct/t/"], [role="row"], [role="grid"], div[role="button"] abbr, div[role="button"] time, div[role="listitem"] span[title]')) return false;
         const rect = el.getBoundingClientRect();
         return !rect || rect.height <= 260;
     }
 
+    const NOTES_TRAY_STYLE_KEYS = ['display', 'visibility', 'height', 'min-height', 'max-height', 'overflow', 'margin', 'padding'];
+
+    function hideNotesTrayElement(el) {
+        if (!el || !isSafeNotesTrayContainer(el)) return;
+        if (el.getAttribute('data-fg-notes-tray') !== 'true') {
+            const saved = NOTES_TRAY_STYLE_KEYS.map(key => [key, el.style.getPropertyValue(key), el.style.getPropertyPriority(key)]);
+            el.setAttribute('data-fg-notes-tray-style', JSON.stringify(saved));
+        }
+        el.setAttribute('data-fg-notes-tray', 'true');
+        for (const [key, value] of Object.entries({display:'none', visibility:'hidden', height:'0px', minHeight:'0px', maxHeight:'0px', overflow:'hidden', margin:'0px', padding:'0px'})) {
+            el.style.setProperty(key.replace(/[A-Z]/g, m => '-' + m.toLowerCase()), value, 'important');
+        }
+    }
+
     function restoreNotesTrayElement(el) {
         if (!el) return;
+        let saved = [];
+        try { saved = JSON.parse(el.getAttribute('data-fg-notes-tray-style') || '[]'); } catch (_) {}
+        for (const key of NOTES_TRAY_STYLE_KEYS) {
+            const entry = saved.find(item => item[0] === key);
+            if (!entry || !entry[1]) el.style.removeProperty(key);
+            else el.style.setProperty(key, entry[1], entry[2] || '');
+        }
         el.removeAttribute('data-fg-notes-tray');
-        ['display', 'visibility', 'height', 'min-height', 'max-height', 'overflow', 'margin', 'padding'].forEach(k => el.style.removeProperty(k));
+        el.removeAttribute('data-fg-notes-tray-style');
     }
 
     function restoreNotesTray() {
         document.querySelectorAll('[data-fg-notes-tray="true"]').forEach(restoreNotesTrayElement);
     }
 
+    function isLikelyNotesList(el) {
+        if (!el || !isSafeNotesTrayContainer(el)) return false;
+        if (el.querySelector('.xsnw5ke, [data-testid*="note" i], [aria-label*="note" i]')) return true;
+        const items = el.querySelectorAll('li, [role="listitem"]');
+        for (let i = 0; i < items.length; i++) {
+            if (/^(?:your\s+note|leave\s+a\s+note|add\s+a\s+note|note\.\.\.)/i.test((items[i].textContent || '').trim())) return true;
+        }
+        return !!el.closest('div[role="presentation"][data-interactable]') && !!el.querySelector('img');
+    }
+
+    function isBenignNotesSibling(sibling) {
+        if (!sibling) return true;
+        if (sibling.querySelector('a[href], img, input, textarea, [role="row"], [role="tab"], [role="tablist"], [role="textbox"], [role="progressbar"], [aria-busy="true"], div[role="button"] abbr, div[role="button"] time, div[role="listitem"] span[title], article')) return false;
+        if (sibling.children && sibling.children.length > 2) return false;
+        const rect = sibling.getBoundingClientRect ? sibling.getBoundingClientRect() : null;
+        if (rect && rect.height > 44) return false;
+        return (sibling.textContent || '').trim().length <= 20;
+    }
+
+    function resolveNotesTrayContainer(seed) {
+        if (!seed) return null;
+        const presentation = seed.closest('div[role="presentation"][data-interactable]');
+        let container = presentation || seed.closest('ul, [role="list"]');
+        let maxClimb = presentation ? 2 : 4;
+        if (!container) {
+            let parent = seed.parentElement;
+            while (parent && isSafeNotesTrayContainer(parent)) {
+                const rect = parent.getBoundingClientRect();
+                if (rect.height >= 48 && rect.height <= 250 && parent.querySelector('img')) container = parent;
+                parent = parent.parentElement;
+            }
+            maxClimb = 2;
+        }
+        if (!container || !isSafeNotesTrayContainer(container)) return null;
+        let climbed = 0;
+        while (climbed < maxClimb && container.parentElement && isSafeNotesTrayContainer(container.parentElement)) {
+            const parent = container.parentElement;
+            const children = Array.from(parent.children || []);
+            if (!children.every(child => child === container || isBenignNotesSibling(child))) break;
+            container = parent;
+            climbed++;
+        }
+        return container;
+    }
+
     function cleanNotesTray() {
         try {
             const path = (window.location.pathname || '').toLowerCase();
             const inbox = isDirectInboxPath(path);
-            document.documentElement.toggleAttribute('data-fg-direct', path.startsWith('/direct'));
-            document.documentElement.toggleAttribute('data-fg-direct-inbox', inbox);
+            const root = document.documentElement;
+            if (path.startsWith('/direct')) root.setAttribute('data-fg-direct', 'true');
+            else root.removeAttribute('data-fg-direct');
+            if (inbox) root.setAttribute('data-fg-direct-inbox', 'true');
+            else root.removeAttribute('data-fg-direct-inbox');
             if (!currentSettings.hideNotesTray || !inbox) { restoreNotesTray(); return; }
             document.querySelectorAll('[data-fg-notes-tray="true"]').forEach(el => {
                 if (!isSafeNotesTrayContainer(el)) restoreNotesTrayElement(el);
             });
-            const candidates = document.querySelectorAll('.xsnw5ke, [data-testid*="note" i], div[role="presentation"][data-interactable] ul');
-            for (const seed of candidates) {
-                const container = seed.closest('div[role="presentation"][data-interactable]') || seed.closest('ul');
-                if (!isSafeNotesTrayContainer(container) || !container.querySelector('img, .xsnw5ke, [data-testid*="note" i]')) continue;
-                container.setAttribute('data-fg-notes-tray', 'true');
-                for (const [key, value] of Object.entries({display:'none', visibility:'hidden', height:'0px', minHeight:'0px', maxHeight:'0px', overflow:'hidden', margin:'0px', padding:'0px'})) {
-                    container.style.setProperty(key.replace(/[A-Z]/g, m => '-' + m.toLowerCase()), value, 'important');
-                }
-            }
+            const seen = new Set();
+            const addContainer = seed => {
+                const container = resolveNotesTrayContainer(seed);
+                if (!container || seen.has(container)) return;
+                seen.add(container);
+                hideNotesTrayElement(container);
+            };
+            document.querySelectorAll('.xsnw5ke, [data-testid*="note" i]').forEach(addContainer);
+            document.querySelectorAll('div[role="presentation"][data-interactable] ul, ul, [role="list"]').forEach(el => { if (isLikelyNotesList(el)) addContainer(el); });
+            document.querySelectorAll('span, div, p').forEach(el => {
+                if (el.children.length) return;
+                const text = (el.textContent || '').trim();
+                if (text.length <= 24 && /^(?:your\s+note|leave\s+a\s+note|add\s+a\s+note|note\.\.\.)$/i.test(text)) addContainer(el);
+            });
         } catch (_) {}
     }
 
@@ -4245,14 +4427,15 @@
         for (const [k, v] of threadUsernameMap.entries()) {
             userMapObj[k] = v;
         }
+        const cloneVal = (v) => (typeof cloneInto === 'function' ? cloneInto(v, window) : v);
 
         for (const target of targets) {
             try {
                 target.__fgChatLockMode = chatLockMode;
                 target.__fgChatLockAll = chatLockAll;
-                target.__fgLockedChatIds = lockedArray;
-                target.__fgUnlockedThreads = unlockedArray;
-                target.__fgThreadUsernameMap = userMapObj;
+                target.__fgLockedChatIds = cloneVal(lockedArray);
+                target.__fgUnlockedThreads = cloneVal(unlockedArray);
+                target.__fgThreadUsernameMap = cloneVal(userMapObj);
             } catch (_) {}
         }
 
@@ -4264,8 +4447,9 @@
             threadUsernameMap: userMapObj
         };
         try {
-            window.dispatchEvent(new CustomEvent('focusgram:chat-lock-sync', { detail: syncDetail }));
-            document.dispatchEvent(new CustomEvent('focusgram:chat-lock-sync', { detail: syncDetail }));
+            const detailPayload = cloneVal(syncDetail);
+            window.dispatchEvent(new CustomEvent('focusgram:chat-lock-sync', { detail: detailPayload }));
+            document.dispatchEvent(new CustomEvent('focusgram:chat-lock-sync', { detail: detailPayload }));
         } catch (_) {}
     }
 
@@ -4803,11 +4987,21 @@
             lastReportedUrl = currentUrl;
             console.log('[FocusGram] Detected URL transition:', currentUrl);
             postToNative({ action: 'urlChanged', url: currentUrl });
+            try {
+                window.dispatchEvent(new CustomEvent('focusgram:urlchange', { detail: currentUrl }));
+            } catch (_) {}
+            cleanNotesTray();
+            evaluateChatLockState();
+            checkAndTrackActiveReel();
         }
 
         const lower = currentUrl.toLowerCase();
         const isInDirect = lower.includes('/direct');
         const modalActive = isAnyModalOpen();
+
+        if (document.body) {
+            document.body.classList.toggle('focusgram-direct', isInDirect);
+        }
 
         updateIslandModeFromUrl();
         checkAndExtractReelMetadata();
@@ -4827,6 +5021,7 @@
         } else {
             document.body.classList.remove('focusgram-direct');
         }
+        syncDmAttachmentComposerUi();
 
         // Active element focus check (cleans up any orphan typing state on navigation)
         const active = document.activeElement;
@@ -5328,19 +5523,49 @@
         console.log('[FocusGram] Navigating to:', target);
 
         if (target === 'profile') {
-            const profileLink = document.querySelector('a[href*="/profile/"]') ||
-                                document.querySelector('[data-fg-hide] a:has(img)') ||
-                                document.querySelector('[data-fg-hide] a[href^="/"]:last-child') ||
-                                document.querySelector('nav a[href^="/"]:last-child');
-            if (profileLink) {
-                profileLink.click();
-                return;
+            const isProfileHref = (href) => {
+                if (!href) return false;
+                if (/^https?:\/\//i.test(href) && !/^https?:\/\/(?:www\.)?instagram\.com\//i.test(href)) return false;
+                const clean = href.replace(/^https?:\/\/[^/]+/i, '').split('?')[0].split('#')[0].toLowerCase();
+                if (!clean || clean === '/') return false;
+                const blocked = ['/accounts', '/explore', '/reels', '/reel', '/direct', '/create', '/stories', '/notifications', '/activity', '/p'];
+                return !blocked.some(path => clean === path || clean.startsWith(path + '/'));
+            };
+            const selectors = [
+                'a[href*="/profile/"]',
+                '[data-focusgram-hidden-bottom-bar] a:has(img)',
+                '[data-fg-hide] a:has(img)',
+                'nav a:has(img)',
+                'div[role="navigation"] a:has(img)',
+                'a[aria-label*="profile" i]',
+                'a[role="link"]:has(img[alt*="profile" i])'
+            ];
+            for (const selector of selectors) {
+                for (const link of document.querySelectorAll(selector)) {
+                    const href = link.getAttribute('href');
+                    if (isProfileHref(href)) {
+                        window.location.assign(new URL(href, window.location.origin).href);
+                        return;
+                    }
+                }
             }
-            if (window.__focusgramOpenProfile) {
-                window.__focusgramOpenProfile();
-                return;
+            for (const selector of ['[data-focusgram-hidden-bottom-bar] a[href^="/"]', '[data-fg-hide] a[href^="/"]', 'nav a[href^="/"]', 'div[role="navigation"] a[href^="/"]']) {
+                const links = document.querySelectorAll(selector);
+                for (let i = links.length - 1; i >= 0; i--) {
+                    if (isProfileHref(links[i].getAttribute('href'))) {
+                        window.location.assign(new URL(links[i].getAttribute('href'), window.location.origin).href);
+                        return;
+                    }
+                }
             }
-            window.location.assign('/');
+            try {
+                const pageWindow = window.wrappedJSObject;
+                if (pageWindow && typeof pageWindow.__focusgramOpenProfile === 'function' && pageWindow.__focusgramOpenProfile() === true) return;
+            } catch (_) {}
+            const username = window._sharedData?.config?.viewer?.username ||
+                             window.__initialData?.data?.viewer?.username ||
+                             window.__viewerUsername;
+            if (username) window.location.assign('/' + encodeURIComponent(username) + '/');
             return;
         }
 
@@ -5387,6 +5612,7 @@
             return;
         } else if (msg.action === 'updateSettings' && msg.settings) {
             Object.assign(currentSettings, msg.settings);
+            syncDmAttachmentComposerUi();
             window.__FG_DEBUG__ = currentSettings.debugLogs === true;
             try { if (window.wrappedJSObject) window.wrappedJSObject.__FG_DEBUG__ = window.__FG_DEBUG__; } catch (_) {}
             if (msg.settings.unblurMode) {
@@ -5422,7 +5648,38 @@
             handleFollowListBatch(msg);
             return;
         } else if (msg.action === 'followTrackerReset') {
-            const DM_EXTENDED_FILE_ACCEPT =
+            resetFollowTrackerRouteState(false);
+            return;
+        } else if (msg.action === 'followTrackerReload') {
+            resetFollowTrackerRouteState(true);
+            window.location.reload();
+            return;
+        } else if (msg.action === 'unlockChat') {
+            handleUnlockChat(msg.threadId, msg.all);
+            return;
+        } else if (msg.action === 'lockChat') {
+            handleLockChat(msg.threadId);
+            return;
+        } else if (msg.action === 'navigateSpa' && msg.path) {
+            performNavClick(msg.path);
+            return;
+        } else if (msg.action === 'openProfileSpa') {
+            performNavClick('profile');
+            return;
+        } else if (msg.action === 'triggerCreate') {
+            const createBtn = document.querySelector('svg[aria-label="New post"]')?.closest('a, button, div[role="button"]') ||
+                              document.querySelector('a[href*="/create/"]') ||
+                              document.querySelector('svg[aria-label="Create"]')?.closest('a, button, div[role="button"]') ||
+                              document.querySelector('svg[aria-label="New Post"]')?.closest('a, button, div[role="button"]');
+            if (createBtn) createBtn.click();
+            return;
+        } else if (msg.action === 'requestReelDownload') {
+            downloadActiveReel();
+            return;
+        }
+    }
+
+    const DM_EXTENDED_FILE_ACCEPT =
         '.docx,.json,.csv,.md,.html,.htm,.pdf,.pptx,.xlsx,.avi,.mov,.mp4,.ogg,.ogv,.wmv,.webm,' +
         '.mp3,.wav,.oga,.odt,.ods,.odp,.gif,.bin,.cff,.otf,.ttf,.sfd,.woff,.woff2,' +
         '.epub,.pdb,.snb,.lrf,.mobi,.fb2,.azw3,.cpp,.c,.test,.sql,.txt,' +
@@ -5430,7 +5687,23 @@
 
     function isDmThreadPath(path) {
         const p = (path || window.location.pathname || '').toLowerCase();
-        return p.startsWith('/direct/t/') || p.startsWith('/direct/threads/');
+        if (p.startsWith('/direct/t/') || p.startsWith('/direct/threads/')) return true;
+
+        // Instagram's split-view DM UI keeps an open conversation at
+        // /direct/inbox/ instead of navigating to /direct/t/<thread-id>/.
+        // The active conversation may expose media semantics without wrapping
+        // every message in an article, especially for voice players and modals.
+        const normalizedPath = p.replace(/\/+$/, '') || '/';
+        if (normalizedPath !== '/direct/inbox') return false;
+        if (document.querySelector('[aria-roledescription="message"], [role="article"]')) return true;
+
+        const hasVoiceMessage = Array.from(document.querySelectorAll('[role="button"][aria-labelledby]'))
+            .some((button) => /\bvoice message\b/i.test(button.textContent || '') &&
+                !!button.querySelector('svg[aria-label*="Waveform"], [role="slider"][aria-label="Audio progress bar"]'));
+        if (hasVoiceMessage) return true;
+
+        return Array.from(document.querySelectorAll('[role="dialog"][aria-modal="true"] img'))
+            .some((img) => !!findExpandedDmImageDialog(img));
     }
 
     function createPaperclipSvg() {
@@ -5442,6 +5715,7 @@
         svg.setAttribute('stroke-width', '2');
         svg.setAttribute('stroke-linecap', 'round');
         svg.setAttribute('stroke-linejoin', 'round');
+        svg.style.cssText = 'display:block!important;width:20px!important;height:20px!important;flex:none!important;';
         const p = document.createElementNS(svgNs, 'path');
         p.setAttribute('d', 'M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48');
         svg.appendChild(p);
@@ -5468,6 +5742,9 @@
         document.querySelectorAll('[data-fg-dm-dl-bound]').forEach((el) => {
             delete el.dataset.fgDmDlBound;
         });
+        document.querySelectorAll('[data-fg-dm-voice-bound]').forEach((el) => {
+            delete el.dataset.fgDmVoiceBound;
+        });
         document.querySelectorAll('[data-fg-dm-composer]').forEach((el) => {
             delete el.dataset.fgDmComposer;
         });
@@ -5481,7 +5758,49 @@
         }
     }
 
-    const DM_DOWNLOADABLE_EXT_RE = /\.(docx?|json|csv|md|html?|pdf|pptx?|xlsx?|avi|mov|mp4|og[gva]|wmv|webm|mp3|wav|odt|ods|odp|gif|bin|cff|otf|ttf|sfd|woff2?|epub|pdb|snb|lrf|mobi|fb2|azw3|cpp|c|test|sql|txt|zip)(?:[?#].*)?$/i;
+    const DM_DOWNLOADABLE_EXT_RE = /\.(docx?|json|csv|md|html?|pdf|pptx?|xlsx?|avi|mov|mp4|og[gva]|wmv|webm|weba|mp3|wav|m4a|aac|opus|flac|odt|ods|odp|gif|bin|cff|otf|ttf|sfd|woff2?|epub|pdb|snb|lrf|mobi|fb2|azw3|cpp|c|test|sql|txt|zip)(?:[?#].*)?$/i;
+
+    const DM_MIME_TO_EXT = {
+        'image/gif': 'gif',
+        'image/png': 'png',
+        'image/webp': 'webp',
+        'image/jpeg': 'jpg',
+        'image/jpg': 'jpg',
+        'video/mp4': 'mp4',
+        'video/webm': 'webm',
+        'video/quicktime': 'mov',
+        'audio/mp4': 'm4a',
+        'audio/x-m4a': 'm4a',
+        'audio/aac': 'aac',
+        'audio/mpeg': 'mp3',
+        'audio/ogg': 'ogg',
+        'audio/opus': 'opus',
+        'audio/wav': 'wav',
+        'audio/webm': 'weba',
+        'audio/flac': 'flac'
+    };
+
+    function applyMimeExtensionIfMissing(filename, mimeType) {
+        const cleanMime = (mimeType || '').toLowerCase().split(';')[0].trim();
+        const ext = DM_MIME_TO_EXT[cleanMime];
+        if (!ext) return filename;
+        if (!filename || filename === 'focusgram_dm_file') {
+            return 'focusgram_dm_' + (Date.now() % 100000) + '.' + ext;
+        }
+        if (!/\.[a-z0-9]{1,8}$/i.test(filename)) {
+            return filename + '.' + ext;
+        }
+        // DM media can be served in a different container than its visual label
+        // (for example, looping GIFs are commonly MP4 videos). Keep the bytes and
+        // saved extension aligned with the actual response MIME type.
+        if (cleanMime.startsWith('image/') || cleanMime.startsWith('video/') || cleanMime.startsWith('audio/')) {
+            const currentExt = filename.match(/\.([a-z0-9]{1,8})$/i)?.[1]?.toLowerCase();
+            if (currentExt !== ext) {
+                return filename.replace(/\.[a-z0-9]{1,8}$/i, '.' + ext);
+            }
+        }
+        return filename;
+    }
 
     function createDmDownloadSvg() {
         const svgNs = 'http://www.w3.org/2000/svg';
@@ -5492,6 +5811,7 @@
         svg.setAttribute('stroke-width', '2.2');
         svg.setAttribute('stroke-linecap', 'round');
         svg.setAttribute('stroke-linejoin', 'round');
+        svg.style.cssText = 'width:16px!important;height:16px!important;display:block!important;pointer-events:none!important;';
         const p1 = document.createElementNS(svgNs, 'path');
         p1.setAttribute('d', 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4');
         const p2 = document.createElementNS(svgNs, 'polyline');
@@ -5509,8 +5829,18 @@
 
     function sendDmDownloadToNative(url, filename) {
         try {
-            if (typeof browser !== 'undefined' && browser.runtime && browser.runtime.sendMessage) {
-                browser.runtime.sendMessage({
+            if (/^https?:/i.test(url || '')) {
+                // Let Android download remote media from its URL instead of
+                // copying the media bytes into a WebExtension message.
+                window.location.assign(
+                    'focusgram-download://dm?url=' + encodeURIComponent(url) +
+                    '&filename=' + encodeURIComponent(filename || '')
+                );
+                return true;
+            }
+            if (typeof browser !== 'undefined' && browser.runtime &&
+                (browser.runtime.sendNativeMessage || browser.runtime.sendMessage)) {
+                postToNative({
                     action: 'downloadMedia',
                     url: url || '',
                     filename: filename || ''
@@ -5521,18 +5851,26 @@
         return false;
     }
 
-    function extractFilenameFromDisposition(disposition) {
-        if (!disposition) return '';
-        const utf8 = disposition.match(/filename\*=\s*(?:UTF-8|utf-8)''([^;\r\n]+)/i);
-        if (utf8 && utf8[1]) {
-            try { return decodeURIComponent(utf8[1].trim().replace(/^["']|["']$/g, '')); } catch (_) {}
+    async function fetchDmBlobWithFallback(rawUrl) {
+        try {
+            const resp = await fetch(rawUrl, { credentials: 'include' });
+            if (resp && resp.ok) return resp;
+        } catch (_) {}
+        // Signed Instagram CDN URLs sometimes reject credentialed CORS requests while allowing omit.
+        if (/^https?:/i.test(rawUrl)) {
+            try {
+                const respAnon = await fetch(rawUrl, { credentials: 'omit' });
+                if (respAnon && respAnon.ok) return respAnon;
+            } catch (_) {}
         }
-        const plain = disposition.match(/filename="?([^";\r\n]+)"?/i);
-        return (plain && plain[1]) ? plain[1].trim() : '';
+        return null;
     }
 
     async function downloadDmAttachment(rawUrl, suggestedName) {
-        if (!rawUrl) return;
+        if (!rawUrl) {
+            postToNative({ action: 'downloadMedia', url: '', error: 'Could not extract media URL' });
+            return;
+        }
         let filename = (suggestedName || '').trim();
         if (!filename) {
             try {
@@ -5542,39 +5880,44 @@
         }
         if (!filename) filename = 'focusgram_dm_file';
 
+        postToNative({ action: 'downloadStarted', filename: filename });
+
         // Handle data: URIs immediately
         if (rawUrl.startsWith('data:')) {
             sendDmDownloadToNative(rawUrl, filename);
             return;
         }
 
-        // Try authenticated fetch (carries GeckoView cookies/CORS) -> stream data URI for <=20MB files
+        if (/^https?:/i.test(rawUrl)) {
+            sendDmDownloadToNative(rawUrl, filename);
+            return;
+        }
+
+        // Gecko-owned blob/data URLs cannot be opened by Android DownloadManager.
+        // Keep the native-message route for small in-memory media only; avoid
+        // silently sending oversized base64 payloads through WebExtension IPC.
         try {
-            const resp = await fetch(rawUrl, { credentials: 'include' });
+            const resp = await fetchDmBlobWithFallback(rawUrl);
             if (resp && resp.ok) {
-                const cdName = extractFilenameFromDisposition(resp.headers.get('content-disposition'));
-                if (cdName) filename = cdName;
                 const blob = await resp.blob();
-                if (blob && blob.size > 0 && blob.size <= 20 * 1024 * 1024) {
+                if (blob && blob.size > 0 && blob.size <= 512 * 1024) {
+                    const mimeType = blob.type || resp.headers.get('content-type');
+                    filename = applyMimeExtensionIfMissing(filename, mimeType);
                     const dataUrl = await new Promise((resolve, reject) => {
                         const reader = new FileReader();
                         reader.onload = () => resolve(reader.result);
                         reader.onerror = () => reject(new Error('FileReader failed'));
                         reader.readAsDataURL(blob);
                     });
-                    if (typeof dataUrl === 'string' && sendDmDownloadToNative(dataUrl, filename)) {
-                        return;
-                    }
+                    if (typeof dataUrl === 'string' && sendDmDownloadToNative(dataUrl, filename)) return;
                 }
             }
         } catch (_) {}
-
-        // For >20MB or cross-origin redirects (e.g. lookaside.fbsbx.com), trigger GeckoView navigation -> onExternalResponse
-        if (/^https?:/i.test(rawUrl)) {
-            window.location.assign(rawUrl);
-        } else {
-            sendDmDownloadToNative(rawUrl, filename);
-        }
+        postToNative({
+            action: 'downloadMedia',
+            url: '',
+            error: 'Could not download this DM media'
+        });
     }
 
     const DM_SIZE_EXT_BADGE_RE = /\b\d+(?:\.\d+)?\s*(?:bytes?|B|KB|MB|GB)\s*[·•|-]\s*([a-z0-9]{1,8})\b/i;
@@ -5597,26 +5940,182 @@
         return (directText + '\n' + bestCardText).trim();
     }
 
-    function inferDmAttachmentFilename(el, url) {
+    function resolveHighestSrcsetUrl(img) {
+        if (!img) return '';
+        try {
+            const srcset = img.getAttribute('srcset') || img.srcset || '';
+            if (srcset) {
+                let bestUrl = '';
+                let bestScore = -1;
+                const parts = srcset.split(',');
+                for (let i = 0; i < parts.length; i++) {
+                    const tokens = parts[i].trim().split(/\s+/);
+                    const candidate = tokens[0];
+                    if (!candidate) continue;
+                    const desc = tokens[1] || '';
+                    const num = parseFloat(desc) || 1;
+                    if (num >= bestScore) {
+                        bestScore = num;
+                        bestUrl = candidate;
+                    }
+                }
+                if (bestUrl) return bestUrl;
+            }
+        } catch (_) {}
+        return img.currentSrc || img.getAttribute('src') || '';
+    }
+
+    function findMediaUrlInObject(obj, kind, depth) {
+        if (!obj || typeof obj !== 'object' || depth > 4) return '';
+        try {
+            if (kind === 'audio') {
+                if (typeof obj.audio_src === 'string' && obj.audio_src.startsWith('http')) return obj.audio_src;
+                if (typeof obj.audio_url === 'string' && obj.audio_url.startsWith('http')) return obj.audio_url;
+                if (obj.audio && typeof obj.audio.audio_src === 'string' && obj.audio.audio_src.startsWith('http')) return obj.audio.audio_src;
+                if (obj.voice_media && obj.voice_media.media && obj.voice_media.media.audio && typeof obj.voice_media.media.audio.audio_src === 'string') {
+                    return obj.voice_media.media.audio.audio_src;
+                }
+                if (typeof obj.playable_url === 'string' && obj.playable_url.startsWith('http') &&
+                    /audio|\.m4a|\.aac|\.mp3|\.ogg|\.wav|\.weba/i.test(obj.playable_url)) {
+                    return obj.playable_url;
+                }
+            } else if (kind === 'video') {
+                if (Array.isArray(obj.video_versions) && obj.video_versions[0] && obj.video_versions[0].url) return obj.video_versions[0].url;
+                if (typeof obj.video_url === 'string' && obj.video_url.startsWith('http')) return obj.video_url;
+                if (typeof obj.playable_url_quality_hd === 'string' && obj.playable_url_quality_hd.startsWith('http')) return obj.playable_url_quality_hd;
+                if (typeof obj.playable_url === 'string' && obj.playable_url.startsWith('http')) return obj.playable_url;
+            } else if (kind === 'image') {
+                if (obj.image_versions2 && Array.isArray(obj.image_versions2.candidates) && obj.image_versions2.candidates[0] && obj.image_versions2.candidates[0].url) {
+                    return obj.image_versions2.candidates[0].url;
+                }
+                if (typeof obj.display_url === 'string' && obj.display_url.startsWith('http')) return obj.display_url;
+            }
+            if (typeof obj.fallback_src === 'string' && obj.fallback_src.startsWith('http')) return obj.fallback_src;
+            if (typeof obj.src === 'string' && obj.src.startsWith('http')) {
+                if (kind === 'audio' && /audio|\.m4a|\.aac|\.mp3|\.ogg|\.wav|\.weba|\.mp4/i.test(obj.src)) return obj.src;
+                if (kind !== 'audio') return obj.src;
+            }
+
+            const keys = Array.isArray(obj) ? null : ['media', 'item', 'attachment', 'attachments', 'xma', 'audio', 'voice_media', 'message', 'data', 'props', 'children'];
+            const iter = keys || Object.keys(obj).slice(0, 8);
+            for (let i = 0; i < iter.length; i++) {
+                const k = iter[i];
+                const child = obj[k];
+                if (child && typeof child === 'object') {
+                    const hit = findMediaUrlInObject(child, kind, depth + 1);
+                    if (hit) return hit;
+                }
+            }
+        } catch (_) {}
+        return '';
+    }
+
+    function extractDmMediaUrlFromFiber(el, kind) {
+        if (!el) return '';
+        let cur = el.wrappedJSObject || el;
+        for (let up = 0; cur && up < 8; up++, cur = cur.parentElement) {
+            try {
+                const keys = Object.keys(cur);
+                let fiber = null;
+                for (let k = 0; k < keys.length; k++) {
+                    if (keys[k].startsWith('__reactProps$')) {
+                        const hit = findMediaUrlInObject(cur[keys[k]], kind, 0);
+                        if (hit) return hit;
+                    } else if (!fiber && keys[k].startsWith('__reactFiber$')) {
+                        fiber = cur[keys[k]];
+                    }
+                }
+                for (let step = 0; fiber && step < 12; step++, fiber = fiber.return) {
+                    const hit = findMediaUrlInObject(fiber.memoizedProps, kind, 0) ||
+                        findMediaUrlInObject(fiber.memoizedState, kind, 0);
+                    if (hit) return hit;
+                }
+            } catch (_) {}
+            if (cur.matches && cur.matches('[aria-roledescription="message"], [role="article"], [role="row"], [role="listitem"]')) break;
+        }
+        return '';
+    }
+
+    function resolveDmElementMediaUrl(el, kind) {
+        if (!el) return '';
+        if (el.tagName === 'A') {
+            return el.href || el.getAttribute('href') || '';
+        }
+        if (el.tagName === 'IMG') {
+            const fiberImg = extractDmMediaUrlFromFiber(el, 'image');
+            const domImg = resolveHighestSrcsetUrl(el);
+            if (domImg && !domImg.startsWith('blob:')) return domImg;
+            return fiberImg || domImg;
+        }
+        if (el.tagName === 'VIDEO') {
+            const sourceEl = el.querySelector('source');
+            const domVid = el.currentSrc || el.getAttribute('src') || (sourceEl && (sourceEl.src || sourceEl.getAttribute('src'))) || '';
+            if (domVid && !domVid.startsWith('blob:')) return domVid;
+            const fiberVid = extractDmMediaUrlFromFiber(el, 'video');
+            return fiberVid || domVid;
+        }
+        const message = findDmMessageContainer(el) || el;
+        const audioEl = (el.tagName === 'AUDIO') ? el : message.querySelector('audio');
+        if (audioEl) {
+            const sourceEl = audioEl.querySelector('source');
+            const domAudio = audioEl.currentSrc || audioEl.getAttribute('src') || (sourceEl && (sourceEl.src || sourceEl.getAttribute('src'))) || '';
+            if (domAudio && !domAudio.startsWith('blob:')) return domAudio;
+            const fiberAudio = extractDmMediaUrlFromFiber(el, 'audio');
+            if (fiberAudio) return fiberAudio;
+            if (domAudio) return domAudio;
+        }
+        const fiberAudio = extractDmMediaUrlFromFiber(el, 'audio');
+        if (fiberAudio) return fiberAudio;
+        const activeAudios = document.querySelectorAll('audio');
+        for (let i = 0; i < activeAudios.length; i++) {
+            const a = activeAudios[i];
+            if (!a.paused && (a.currentSrc || a.src)) return a.currentSrc || a.src;
+        }
+        return '';
+    }
+
+    function inferDmAttachmentFilename(el, url, mediaKind) {
         const dlAttr = (el.getAttribute && el.getAttribute('download')) || '';
         if (dlAttr && dlAttr.includes('.')) return dlAttr.trim();
-        const combinedText = getDmBubbleTextForLink(el);
-        const textMatch = combinedText.match(/([^\s/\\]+\.[a-z0-9]{1,8})\b/i);
-        if (textMatch && DM_DOWNLOADABLE_EXT_RE.test(textMatch[1])) {
-            return textMatch[1];
+        if (el.tagName === 'A') {
+            const combinedText = getDmBubbleTextForLink(el);
+            const textMatch = combinedText.match(/([^\s/\\]+\.[a-z0-9]{1,8})\b/i);
+            if (textMatch && DM_DOWNLOADABLE_EXT_RE.test(textMatch[1])) {
+                return textMatch[1];
+            }
+            const badgeMatch = combinedText.match(DM_SIZE_EXT_BADGE_RE);
+            if (badgeMatch && badgeMatch[1]) {
+                const firstLine = combinedText.split('\n')[0].replace(/\.{3,}$/, '').replace(/[^a-zA-Z0-9._ -]/g, '_').trim().slice(0, 72);
+                return (firstLine || 'focusgram_dm_file') + '.' + badgeMatch[1].toLowerCase();
+            }
         }
-        const badgeMatch = combinedText.match(DM_SIZE_EXT_BADGE_RE);
-        if (badgeMatch && badgeMatch[1]) {
-            const firstLine = combinedText.split('\n')[0].replace(/\.{3,}$/, '').replace(/[^a-zA-Z0-9._ -]/g, '_').trim().slice(0, 72);
-            return (firstLine || 'focusgram_dm_file') + '.' + badgeMatch[1].toLowerCase();
+        const lowerUrl = (url || '').toLowerCase();
+        if (mediaKind === 'audio' || el.tagName === 'AUDIO') {
+            if (lowerUrl.includes('.aac')) return 'dm_voice_' + (Date.now() % 100000) + '.aac';
+            if (lowerUrl.includes('.mp3')) return 'dm_voice_' + (Date.now() % 100000) + '.mp3';
+            if (lowerUrl.includes('.ogg') || lowerUrl.includes('.oga')) return 'dm_voice_' + (Date.now() % 100000) + '.ogg';
+            if (lowerUrl.includes('.wav')) return 'dm_voice_' + (Date.now() % 100000) + '.wav';
+            if (lowerUrl.includes('.webm') || lowerUrl.includes('.weba')) return 'dm_voice_' + (Date.now() % 100000) + '.weba';
+            return 'dm_voice_' + (Date.now() % 100000) + '.m4a';
+        }
+        if (el.tagName === 'VIDEO' || mediaKind === 'video') {
+            // Looping GIF-like DM clips are MP4 containers; save the original
+            // format rather than labeling MP4 bytes as an image/gif.
+            return 'Focusgram_dm_video_' + (Date.now() % 100000) + '.mp4';
+        }
+        if (mediaKind === 'gif' || lowerUrl.includes('.gif') || lowerUrl.includes('giphy')) {
+            return 'dm_gif_' + (Date.now() % 100000) + '.gif';
+        }
+        if (mediaKind === 'image' || el.tagName === 'IMG') {
+            if (lowerUrl.includes('.png')) return 'Focusgram_dm_image_' + (Date.now() % 100000) + '.png';
+            if (lowerUrl.includes('.webp')) return 'Focusgram_dm_image_' + (Date.now() % 100000) + '.webp';
+            return 'Focusgram_dm_image_' + (Date.now() % 100000) + '.jpg';
         }
         try {
             const u = new URL(url, window.location.origin);
             const seg = (u.pathname.split('/').pop() || '').trim();
             if (seg && seg.includes('.')) return decodeURIComponent(seg);
         } catch (_) {}
-        if (el.tagName === 'AUDIO') return 'dm_audio_' + (Date.now() % 100000) + '.mp3';
-        if (el.tagName === 'VIDEO') return 'dm_video_' + (Date.now() % 100000) + '.mp4';
         return 'focusgram_dm_file';
     }
 
@@ -5624,7 +6123,7 @@
         try {
             let cur = el.parentElement;
             for (let depth = 0; cur && depth < 6; depth++) {
-                if (cur === document.body || cur.tagName === 'MAIN' || cur.getAttribute('role') === 'row' || cur.getAttribute('role') === 'listitem') {
+                if (cur === document.body || cur.tagName === 'MAIN' || cur.matches('[aria-roledescription="message"], [role="article"], [role="row"], [role="listitem"]')) {
                     break;
                 }
                 const txt = (cur.textContent || '').trim();
@@ -5636,64 +6135,249 @@
         } catch (_) {}
     }
 
+    function findDmMessageContainer(el) {
+        if (!el || typeof el.closest !== 'function') return null;
+        const message = el.closest('[aria-roledescription="message"], [role="article"], [role="row"], [role="listitem"]');
+        if (message) return message;
+        const labelledVoice = el.closest('[role="button"][aria-labelledby]');
+        return labelledVoice && /\b(?:voice|audio) message\b/i.test(labelledVoice.textContent || '')
+            ? labelledVoice
+            : null;
+    }
+
+    function findExpandedDmImageDialog(img) {
+        const dialog = img && img.closest('[role="dialog"][aria-modal="true"]');
+        if (!dialog || dialog.querySelectorAll('img').length !== 1) return null;
+        const rect = img.getBoundingClientRect();
+        if (rect.width < 160 || rect.height < 160) return null;
+        const src = img.currentSrc || img.getAttribute('src') || '';
+        try {
+            const host = new URL(src, window.location.origin).hostname.toLowerCase();
+            if (!host.endsWith('.fbcdn.net') && !host.endsWith('.cdninstagram.com')) return null;
+        } catch (_) {
+            return null;
+        }
+        return dialog;
+    }
+
+    function isDmVisualImage(img) {
+        if (!img || img.tagName !== 'IMG') return false;
+        const message = findDmMessageContainer(img);
+        const expandedDialog = findExpandedDmImageDialog(img);
+        if (!message && !expandedDialog) return false;
+        if (img.closest('[data-fg-dm-composer], nav, header, [data-testid="user-avatar"]')) return false;
+        if (img.closest('[role="dialog"]') && !expandedDialog) return false;
+        const rect = img.getBoundingClientRect();
+        if (rect.width < 56 || rect.height < 56) return false;
+        const alt = (img.getAttribute('alt') || '').toLowerCase();
+        if (/profile picture|profile photo|'s profile|avatar|emoji/i.test(alt)) return false;
+        const anchor = img.closest('a[href]');
+        if (anchor) {
+            const href = (anchor.getAttribute('href') || '').trim();
+            if (/^\/[a-z0-9._]+\/?$/i.test(href)) return false;
+        }
+        const src = (img.currentSrc || img.getAttribute('src') || '').toLowerCase();
+        if (!src || src.startsWith('data:image/svg+xml') || src.includes('/rsrc.php')) return false;
+        return true;
+    }
+
+    function isDmVoiceMessageControl(btn) {
+        if (!btn) return false;
+        if (btn.closest('[data-fg-dm-composer], [role="dialog"], nav, header, [data-fg-dm-file-dl]')) return false;
+        const message = findDmMessageContainer(btn);
+        if (!message) return false;
+        const aria = (btn.getAttribute('aria-label') || '').toLowerCase();
+        const svgAria = (btn.querySelector('svg[aria-label]')?.getAttribute('aria-label') || '').toLowerCase();
+        const label = aria || svgAria;
+        const messageText = (message.textContent || '').trim();
+        const hasWaveform = Array.from(message.querySelectorAll('svg[aria-label]'))
+            .some((svg) => /waveform.*audio|audio.*waveform/i.test(svg.getAttribute('aria-label') || ''));
+        const hasAudioProgress = !!message.querySelector('[role="slider"][aria-label="Audio progress bar"]');
+        const voiceMarker = /\b(?:voice|audio) message\b/i.test(messageText) || hasWaveform || hasAudioProgress;
+        if (!voiceMarker || (!/play|pause|voice|audio/i.test(label) && !hasAudioProgress)) return false;
+        if (message.querySelector('video')) return false;
+        const imgs = message.querySelectorAll('img');
+        for (let i = 0; i < imgs.length; i++) {
+            if (isDmVisualImage(imgs[i])) return false;
+        }
+        return !!message.querySelector('audio') || voiceMarker;
+    }
+
+    function createAndAttachDmDownloadBtn(el, mediaKind, overlayMode, resolveFn) {
+        const host = el.parentElement;
+        if (!host) return;
+        if (overlayMode) {
+            if (host.querySelector('[data-fg-dm-file-dl="1"]')) return;
+            const cs = window.getComputedStyle(host);
+            if (!cs || cs.position === 'static') {
+                host.style.position = 'relative';
+            }
+        }
+        el.dataset.fgDmDlBound = '1';
+        const dlBtn = document.createElement('button');
+        dlBtn.type = 'button';
+        dlBtn.dataset.fgDmFileDl = '1';
+        dlBtn.style.cssText = overlayMode
+            ? 'display:inline-flex!important;align-items:center!important;justify-content:center!important;width:30px!important;height:30px!important;min-width:30px!important;padding:0!important;border:1px solid rgba(255,255,255,.32)!important;border-radius:50%!important;background:rgba(16,16,20,.82)!important;color:#fff!important;position:absolute!important;bottom:8px!important;right:8px!important;z-index:999!important;pointer-events:auto!important;backdrop-filter:blur(6px)!important;box-shadow:0 2px 6px rgba(0,0,0,.45)!important;'
+            : 'display:inline-flex!important;align-items:center!important;justify-content:center!important;width:30px!important;height:30px!important;min-width:30px!important;margin:4px!important;padding:0!important;border:1px solid rgba(255,255,255,.25)!important;border-radius:50%!important;background:rgba(20,20,24,.85)!important;color:#fff!important;position:relative!important;z-index:999!important;pointer-events:auto!important;flex-shrink:0!important;';
+        dlBtn.setAttribute('aria-label', 'Download DM ' + mediaKind);
+        dlBtn.setAttribute('title', 'Download ' + mediaKind);
+        dlBtn.appendChild(createDmDownloadSvg());
+
+        const stopEvent = (e) => {
+            try {
+                e.preventDefault();
+                e.stopPropagation();
+                e.stopImmediatePropagation();
+            } catch (_) {}
+        };
+        dlBtn.addEventListener('pointerdown', (e) => e.stopPropagation(), true);
+        dlBtn.addEventListener('touchstart', (e) => e.stopPropagation(), true);
+        dlBtn.addEventListener('click', (e) => {
+            stopEvent(e);
+            const resolved = resolveFn();
+            downloadDmAttachment(resolved.url, resolved.filename);
+        }, true);
+
+        if (overlayMode) {
+            host.appendChild(dlBtn);
+        } else {
+            host.insertBefore(dlBtn, el.nextSibling);
+        }
+    }
+
     function enhanceDmFileAttachments() {
         if (!isDmThreadPath()) return;
+        if (document.documentElement) {
+            document.documentElement.dataset.fgDmDlActive = '1';
+        }
         const container = document.querySelector('main') || document.body;
         if (!container) return;
 
-        const linkCandidates = container.querySelectorAll('a[href], audio[src], video[src]');
+        // 1. Extra file links (PDF, DOCX, ZIP, audio files, etc.)
+        const linkCandidates = container.querySelectorAll('a[href]');
         for (let i = 0; i < linkCandidates.length; i++) {
             const el = linkCandidates[i];
             if (el.dataset.fgDmDlBound === '1') continue;
             if (el.closest('[data-fg-dm-composer], [role="dialog"], nav')) continue;
 
-            let url = '';
-            if (el.tagName === 'A') {
-                url = el.getAttribute('href') || '';
-                if (!url || url.startsWith('#') || url.startsWith('javascript:')) continue;
-                const lower = url.toLowerCase();
-                if (lower.includes('/direct/') || lower.includes('/reel/') || lower.includes('/p/')) continue;
-                const combinedText = getDmBubbleTextForLink(el);
-                const hasFileSizeBadge = DM_SIZE_EXT_BADGE_RE.test(combinedText);
-                const isExplicitFileLink =
-                    el.hasAttribute('download') ||
-                    lower.includes('fbsbx.com') ||
-                    lower.includes('lookaside') ||
-                    lower.startsWith('blob:') ||
-                    hasFileSizeBadge ||
-                    DM_DOWNLOADABLE_EXT_RE.test(lower) ||
-                    DM_DOWNLOADABLE_EXT_RE.test(combinedText);
-                if (!isExplicitFileLink) continue;
-            } else {
-                url = el.currentSrc || el.getAttribute('src') || '';
-                if (!url) continue;
-                if (!el.closest('[role="row"], [role="listitem"]')) continue;
-            }
+            const url = el.getAttribute('href') || '';
+            if (!url || url.startsWith('#') || url.startsWith('javascript:')) continue;
+            const lower = url.toLowerCase();
+            if (lower.includes('/direct/') || lower.includes('/reel/') || lower.includes('/p/')) continue;
+            const combinedText = getDmBubbleTextForLink(el);
+            const hasFileSizeBadge = DM_SIZE_EXT_BADGE_RE.test(combinedText);
+            const isExplicitFileLink =
+                el.hasAttribute('download') ||
+                lower.includes('fbsbx.com') ||
+                lower.includes('lookaside') ||
+                lower.startsWith('blob:') ||
+                hasFileSizeBadge ||
+                DM_DOWNLOADABLE_EXT_RE.test(lower) ||
+                DM_DOWNLOADABLE_EXT_RE.test(combinedText);
+            if (!isExplicitFileLink) continue;
 
-            el.dataset.fgDmDlBound = '1';
             markDmFileCardWrapper(el);
-            const dlBtn = document.createElement('button');
-            dlBtn.type = 'button';
-            dlBtn.dataset.fgDmFileDl = '1';
-            dlBtn.setAttribute('aria-label', 'Download DM attachment');
-            dlBtn.setAttribute('title', 'Download file');
-            dlBtn.appendChild(createDmDownloadSvg());
-            dlBtn.addEventListener('click', (e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                const freshUrl = (el.tagName === 'A')
-                    ? (el.href || el.getAttribute('href') || url)
-                    : (el.currentSrc || el.getAttribute('src') || url);
-                downloadDmAttachment(freshUrl, inferDmAttachmentFilename(el, freshUrl));
+            createAndAttachDmDownloadBtn(el, 'file', false, () => {
+                const freshUrl = el.href || el.getAttribute('href') || url;
+                return { url: freshUrl, filename: inferDmAttachmentFilename(el, freshUrl, 'file') };
             });
+        }
 
-            if (el.parentElement) {
-                el.parentElement.insertBefore(dlBtn, el.nextSibling);
+        // 2. DM videos and looping MP4 GIFs
+        const videoCandidates = document.querySelectorAll('[aria-roledescription="message"] video, [role="article"] video, [role="row"] video, [role="listitem"] video');
+        for (let i = 0; i < videoCandidates.length; i++) {
+            const video = videoCandidates[i];
+            if (video.dataset.fgDmDlBound === '1') continue;
+            if (video.closest('[data-fg-dm-composer], [role="dialog"], nav')) continue;
+            const message = findDmMessageContainer(video);
+            if (!message) continue;
+            const rect = video.getBoundingClientRect();
+            if (rect.width < 40 || rect.height < 40) continue;
+
+            const url = resolveDmElementMediaUrl(video, 'video');
+            if (!url) continue;
+            const videoAriaLabel = (video.getAttribute('aria-label') || '').trim().toLowerCase();
+            const videoLabel = [
+                videoAriaLabel,
+                video.closest('[role="button"]')?.getAttribute('aria-label') || '',
+                message.textContent || ''
+            ].join(' ').toLowerCase();
+            const isGifVideo = !!(video.loop && !video.controls &&
+                (video.muted || videoAriaLabel === 'gif' || /\bgif\b/.test(videoLabel)));
+            const kind = isGifVideo ? 'gif' : 'video';
+            createAndAttachDmDownloadBtn(video, kind, true, () => {
+                const freshUrl = resolveDmElementMediaUrl(video, 'video') || url;
+                return { url: freshUrl, filename: inferDmAttachmentFilename(video, freshUrl, kind) };
+            });
+        }
+
+        // 3. DM images and GIFs
+        const imgCandidates = document.querySelectorAll('[aria-roledescription="message"] img, [role="article"] img, [role="row"] img, [role="listitem"] img, [role="dialog"][aria-modal="true"] img');
+        for (let i = 0; i < imgCandidates.length; i++) {
+            const img = imgCandidates[i];
+            if (img.dataset.fgDmDlBound === '1') continue;
+            if (!isDmVisualImage(img)) continue;
+            const message = findDmMessageContainer(img);
+            if (message && message.querySelector('video')) {
+                const vidRect = message.querySelector('video').getBoundingClientRect();
+                const imgRect = img.getBoundingClientRect();
+                if (Math.abs(vidRect.width - imgRect.width) < 16 && Math.abs(vidRect.height - imgRect.height) < 16) {
+                    continue;
+                }
             }
+            const url = resolveDmElementMediaUrl(img, 'image');
+            if (!url) continue;
+            const alt = (img.getAttribute('alt') || '').toLowerCase();
+            const isGif = /\.gif(?:[?#]|$)/i.test(url) || url.toLowerCase().includes('giphy') || alt.includes('gif');
+            const kind = isGif ? 'gif' : 'image';
+            createAndAttachDmDownloadBtn(img, kind, true, () => {
+                const freshUrl = resolveDmElementMediaUrl(img, 'image') || url;
+                return { url: freshUrl, filename: inferDmAttachmentFilename(img, freshUrl, kind) };
+            });
+        }
+
+        // 4. DM voice messages (<audio> tags or voice player controls)
+        const audioCandidates = document.querySelectorAll('[aria-roledescription="message"] audio, [role="article"] audio, [role="row"] audio, [role="listitem"] audio');
+        for (let i = 0; i < audioCandidates.length; i++) {
+            const audio = audioCandidates[i];
+            if (audio.dataset.fgDmDlBound === '1') continue;
+            if (audio.closest('[data-fg-dm-composer], [role="dialog"], nav')) continue;
+            const message = findDmMessageContainer(audio);
+            if (!message || message.dataset.fgDmVoiceBound === '1') continue;
+
+            const rect = audio.getBoundingClientRect();
+            const anchorTarget = (rect.width >= 20 && rect.height >= 20)
+                ? audio
+                : (message.querySelector('[role="button"], button') || audio);
+            const url = resolveDmElementMediaUrl(audio, 'audio');
+            if (!url && anchorTarget === audio) continue;
+
+            message.dataset.fgDmVoiceBound = '1';
+            audio.dataset.fgDmDlBound = '1';
+            createAndAttachDmDownloadBtn(anchorTarget, 'voice message', false, () => {
+                const freshUrl = resolveDmElementMediaUrl(audio, 'audio') || resolveDmElementMediaUrl(anchorTarget, 'audio') || url;
+                return { url: freshUrl, filename: inferDmAttachmentFilename(audio, freshUrl, 'audio') };
+            });
+        }
+
+        const voiceButtons = document.querySelectorAll('[aria-roledescription="message"] [role="button"], [role="article"] [role="button"], [role="row"] [role="button"], [role="listitem"] [role="button"], [aria-roledescription="message"] button, [role="article"] button, [role="row"] button, [role="listitem"] button, [role="button"][aria-labelledby], [role="button"][aria-labelledby] [role="button"]');
+        for (let i = 0; i < voiceButtons.length; i++) {
+            const btn = voiceButtons[i];
+            if (btn.dataset.fgDmDlBound === '1') continue;
+            const message = findDmMessageContainer(btn);
+            if (!message || message.dataset.fgDmVoiceBound === '1' || message.querySelector('[data-fg-dm-file-dl="1"]')) continue;
+            if (!isDmVoiceMessageControl(btn)) continue;
+
+            message.dataset.fgDmVoiceBound = '1';
+            createAndAttachDmDownloadBtn(btn, 'voice message', false, () => {
+                const freshUrl = resolveDmElementMediaUrl(btn, 'audio');
+                return { url: freshUrl, filename: inferDmAttachmentFilename(btn, freshUrl, 'audio') };
+            });
         }
 
         // Also wrap non-anchor DM file cards (e.g. "11.1 MB · pdf") so long filenames wrap within viewport.
-        const cardButtons = container.querySelectorAll('[role="row"] [role="button"], [role="listitem"] [role="button"]');
+        const cardButtons = document.querySelectorAll('[aria-roledescription="message"] [role="button"], [role="article"] [role="button"], [role="row"] [role="button"], [role="listitem"] [role="button"]');
         for (let i = 0; i < cardButtons.length; i++) {
             const cardBtn = cardButtons[i];
             if (cardBtn.closest('[data-fg-dm-composer], [role="dialog"], nav')) continue;
@@ -5867,8 +6551,14 @@
             // Final DOM input fallback if no React onDrop candidate existed
             const igInput = rawDoc.querySelector('main input[type="file"]:not(#fg-dm-hidden-file-input), form input[type="file"]:not(#fg-dm-hidden-file-input), input[type="file"]:not(#fg-dm-hidden-file-input)');
             if (igInput && dt.files && dt.files.length > 0) {
+                igInput.setAttribute('accept', '*/*');
+                igInput.dataset.fgBypassNativeIntercept = '1';
                 igInput.files = dt.files;
+                igInput.dispatchEvent(new rawWin.Event('input', cloneInto({ bubbles: true }, rawWin)));
                 igInput.dispatchEvent(new rawWin.Event('change', cloneInto({ bubbles: true }, rawWin)));
+                setTimeout(function() {
+                    try { delete igInput.dataset.fgBypassNativeIntercept; } catch (_) {}
+                }, 350);
                 console.warn('[FocusGram DM-CS] wrappedJSObject mirrored files to composer input[type="file"]');
             }
         } catch (err) {
@@ -5906,19 +6596,38 @@
                     setTimeout(function() {
                         try { hiddenInput.value = ''; } catch (_) {}
                         try { delete hiddenInput.dataset.fgHandledChange; } catch (_) {}
-                    }, 250);
+                    }, 1500);
                 }, 0);
             });
         }
         return hiddenInput;
     }
 
+    function ensureDmDropBridgeInjected() {
+        try {
+            if (document.getElementById('fg-dm-drop-bridge-script')) return;
+            if (typeof browser === 'undefined' || !browser.runtime || !browser.runtime.getURL) return;
+            const script = document.createElement('script');
+            script.id = 'fg-dm-drop-bridge-script';
+            script.src = browser.runtime.getURL('dm_drop_bridge.js');
+            script.async = false;
+            script.onload = () => console.info('[FocusGram DM] file bridge loaded');
+            script.onerror = () => console.warn('[FocusGram DM] file bridge failed to load');
+            (document.head || document.documentElement).appendChild(script);
+        } catch (error) {
+            console.warn('[FocusGram DM] Could not inject file bridge:', error);
+        }
+    }
+
     function syncDmAttachmentComposerUi() {
         try {
             if (!isDmThreadPath()) {
+                document.body?.classList.remove('focusgram-direct');
                 cleanupDmAttachmentComposerUi();
                 return;
             }
+
+            document.body?.classList.add('focusgram-direct');
 
             enhanceDmFileAttachments();
 
@@ -5950,6 +6659,7 @@
             btn.dataset.fgDmAttachBtn = '1';
             btn.setAttribute('aria-label', 'Attach document or file');
             btn.setAttribute('title', 'Attach file (PDF, DOCX, audio, code, media & more)');
+            btn.style.cssText = 'display:inline-flex!important;align-items:center!important;justify-content:center!important;position:relative!important;z-index:2147483647!important;width:36px!important;height:36px!important;min-width:36px!important;margin:0 4px!important;padding:0!important;border:0!important;border-radius:9999px!important;background:rgba(128,128,128,.18)!important;color:inherit!important;cursor:pointer!important;pointer-events:auto!important;flex-shrink:0!important;';
             btn.appendChild(createPaperclipSvg());
 
             const actionBtns = composer.querySelectorAll('button, [role="button"]');
@@ -5984,37 +6694,16 @@
         if (dmRoot) dmObserver.observe(dmRoot, { childList: true, subtree: true });
     } catch (_) {}
 
+    // Initialize DM controls immediately for the current route. Instagram may not
+    // emit a useful DOM mutation after the content script attaches on SPA loads.
+    syncDmAttachmentComposerUi();
 
-    resetFollowTrackerRouteState(false);
-            return;
-        } else if (msg.action === 'followTrackerReload') {
-            resetFollowTrackerRouteState(true);
-            window.location.reload();
-            return;
-        } else if (msg.action === 'unlockChat') {
-            handleUnlockChat(msg.threadId, msg.all);
-            return;
-        } else if (msg.action === 'lockChat') {
-            handleLockChat(msg.threadId);
-            return;
-        } else if (msg.action === 'navigateSpa' && msg.path) {
-            performNavClick(msg.path);
-            return;
-        } else if (msg.action === 'openProfileSpa') {
-            performNavClick('profile');
-            return;
-        } else if (msg.action === 'triggerCreate') {
-            const createBtn = document.querySelector('svg[aria-label="New post"]')?.closest('a, button, div[role="button"]') ||
-                              document.querySelector('a[href*="/create/"]') ||
-                              document.querySelector('svg[aria-label="Create"]')?.closest('a, button, div[role="button"]') ||
-                              document.querySelector('svg[aria-label="New Post"]')?.closest('a, button, div[role="button"]');
-            if (createBtn) createBtn.click();
-            return;
-        } else if (msg.action === 'requestReelDownload') {
-            downloadActiveReel();
-            return;
-        }
-    }
+    // Instagram can replace the composer without a useful mutation at the route
+    // boundary. Keep this idempotent scan as a fallback for SPA transitions.
+    setInterval(() => {
+        if (isDmThreadPath()) syncDmAttachmentComposerUi();
+    }, 750);
+
 
     // Listen for host postMessage events (e.g. from UserScriptManager)
     window.addEventListener('message', (event) => {
@@ -6043,6 +6732,7 @@
                 minimalMode: config.minimalMode !== undefined ? config.minimalMode : currentSettings.minimalMode,
                 storySearchEnabled: config.storySearchEnabled !== undefined ? config.storySearchEnabled : currentSettings.storySearchEnabled,
                 customBioFontsEnabled: config.customBioFontsEnabled !== undefined ? config.customBioFontsEnabled : currentSettings.customBioFontsEnabled,
+                sanitizeLinks: config.sanitizeLinks !== undefined ? config.sanitizeLinks : currentSettings.sanitizeLinks,
                 dmExtendedFileUploadEnabled: config.dmExtendedFileUploadEnabled !== undefined ? config.dmExtendedFileUploadEnabled : currentSettings.dmExtendedFileUploadEnabled,
                 ghostModeEnabled: ghost.enabled !== undefined ? !!ghost.enabled : currentSettings.ghostModeEnabled,
                 ghostHideStorySeen: ghost.hideStorySeen !== undefined ? !!ghost.hideStorySeen : (ghost.igStory !== undefined ? !!ghost.igStory : currentSettings.ghostHideStorySeen),
@@ -6081,6 +6771,7 @@
 
         if (event.data && event.data.type === 'FOCUSGRAM_FILTER_UPDATE' && event.data.config) {
             const cfg = event.data.config;
+            if (cfg.sanitizeLinks !== undefined) currentSettings.sanitizeLinks = cfg.sanitizeLinks;
             if (cfg.storySearchEnabled !== undefined) {
                 currentSettings.storySearchEnabled = cfg.storySearchEnabled;
             }
@@ -6889,6 +7580,7 @@
     let activeFollowRouteKey = '';
     let activeFollowRouteEnteredAt = Date.now();
     let sentFollowUserIds = new Set();
+    let recentFollowPages = new Set();
 
     function parseActiveFollowRoute() {
         const parts = (window.location.pathname || '').toLowerCase().replace(/\/+$/, '').split('/').filter(Boolean);
@@ -6905,15 +7597,30 @@
         activeFollowRouteKey = route ? route.key : '';
         activeFollowRouteEnteredAt = Date.now();
         sentFollowUserIds = new Set();
+        recentFollowPages.clear();
         if (clearCache && typeof browser !== 'undefined' && browser.runtime?.sendMessage) {
             browser.runtime.sendMessage({ action: 'clearFollowListCache' }).catch(() => {});
         }
     }
 
     function handleFollowListBatch(detail) {
-        if (!detail || currentSettings.followTrackerEnabled === false) return;
+        if (!detail) {
+            console.debug('[FocusGram Follow Insights] ignored empty page event');
+            return;
+        }
+        if (currentSettings.followTrackerEnabled === false) {
+            console.debug('[FocusGram Follow Insights] page event ignored: feature disabled');
+            return;
+        }
         const route = parseActiveFollowRoute();
-        if (!route || String(detail.listType || '').toLowerCase() !== route.listType) return;
+        if (!route) {
+            console.debug('[FocusGram Follow Insights] page event ignored: current route is not a follow list');
+            return;
+        }
+        if (String(detail.listType || '').toLowerCase() !== route.listType) {
+            console.debug('[FocusGram Follow Insights] page event ignored: list type does not match route');
+            return;
+        }
         if (route.key !== activeFollowRouteKey) {
             activeFollowRouteKey = route.key;
             sentFollowUserIds = new Set();
@@ -6921,6 +7628,15 @@
         const isFirstPage = detail.fromCache
             ? sentFollowUserIds.size === 0 && !!(detail.isFirstPage || detail.hasFirstPage)
             : !!detail.isFirstPage;
+        const pageUsers = Array.isArray(detail.users) ? detail.users : [];
+        const signature = [route.key, String(detail.targetIgId || ''), isFirstPage ? 'first' : 'next', detail.hasMore ? 'more' : 'end',
+            pageUsers.map(user => String(user && (user.userId || user.pk || user.id) || '')).join(',')].join('|');
+        if (recentFollowPages.has(signature)) {
+            console.debug('[FocusGram Follow Insights] duplicate page event ignored');
+            return;
+        }
+        recentFollowPages.add(signature);
+        if (recentFollowPages.size > 24) recentFollowPages.delete(recentFollowPages.values().next().value);
         if (isFirstPage) sentFollowUserIds = new Set();
         const users = [];
         for (const user of (Array.isArray(detail.users) ? detail.users : [])) {
@@ -6936,6 +7652,9 @@
             });
         }
         if (detail.fromCache && !users.length && sentFollowUserIds.size) return;
+        console.debug('[FocusGram Follow Insights] forwarding page to Android', {
+            listType: route.listType, userCount: users.length, isFirstPage, hasMore: !!detail.hasMore
+        });
         postToNative({
             action: 'followListBatch', pageUsername: route.username, listType: route.listType,
             targetIgId: String(detail.targetIgId || ''), hasMore: !!detail.hasMore,
@@ -6945,23 +7664,49 @@
 
     function hydrateFollowListFromCache() {
         const route = parseActiveFollowRoute();
-        if (!route || currentSettings.followTrackerEnabled === false || typeof browser === 'undefined' ||
-            !browser.runtime || typeof browser.runtime.sendMessage !== 'function') return;
+        if (!route) {
+            console.debug('[FocusGram Follow Insights] cache lookup skipped: not on a follow list');
+            return;
+        }
+        if (currentSettings.followTrackerEnabled === false) {
+            console.debug('[FocusGram Follow Insights] cache lookup skipped: feature disabled');
+            return;
+        }
+        if (typeof browser === 'undefined' || !browser.runtime || typeof browser.runtime.sendMessage !== 'function') {
+            console.debug('[FocusGram Follow Insights] cache lookup unavailable: runtime messaging missing');
+            return;
+        }
         browser.runtime.sendMessage({
             action: 'getFollowListCache', listType: route.listType, since: activeFollowRouteEnteredAt - 5000
         }).then((response) => {
-            for (const entry of (response && Array.isArray(response.entries) ? response.entries : [])) {
+            const entries = response && Array.isArray(response.entries) ? response.entries : [];
+            console.debug('[FocusGram Follow Insights] cache lookup completed', { listType: route.listType, entries: entries.length });
+            for (const entry of entries) {
                 handleFollowListBatch(Object.assign({}, entry, { fromCache: true }));
             }
-        }).catch(() => {});
+        }).catch((error) => console.debug('[FocusGram Follow Insights] cache lookup failed', String(error && error.name || 'error')));
     }
 
-    window.addEventListener('focusgram:follow-list-detected', (event) => handleFollowListBatch(event.detail));
-    document.addEventListener('focusgram:follow-list-detected', (event) => handleFollowListBatch(event.detail));
+    window.addEventListener('message', (event) => {
+        if (event.source !== window || event.origin !== window.location.origin || !event.data ||
+            event.data.type !== 'FOCUSGRAM_FOLLOW_SCAN_PAGE' || !event.data.payload) return;
+        console.debug('[FocusGram Follow Insights] received page response from in-page observer', {
+            listType: event.data.payload.listType,
+            userCount: Array.isArray(event.data.payload.users) ? event.data.payload.users.length : 0,
+            hasMore: !!event.data.payload.hasMore
+        });
+        handleFollowListBatch(event.data.payload);
+    });
     if (typeof browser !== 'undefined' && browser.runtime?.onMessage) {
         browser.runtime.onMessage.addListener((msg) => {
             if (!msg) return;
-            if (msg.action === 'followListCaptured') handleFollowListBatch(msg);
+            if (msg.action === 'followListCaptured') {
+                console.debug('[FocusGram Follow Insights] background page received', {
+                    listType: msg.listType, userCount: Array.isArray(msg.users) ? msg.users.length : 0,
+                    first: !!msg.isFirstPage, hasMore: !!msg.hasMore
+                });
+                handleFollowListBatch(msg);
+            }
             else if (msg.action === 'followTrackerReset') resetFollowTrackerRouteState(false);
             else if (msg.action === 'followTrackerReload') {
                 resetFollowTrackerRouteState(true);

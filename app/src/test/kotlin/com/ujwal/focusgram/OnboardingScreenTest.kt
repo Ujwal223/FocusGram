@@ -11,8 +11,8 @@ import java.io.File
 class OnboardingScreenTest {
 
     private fun getOnboardingSource(): String {
-        val direct = File("src/main/kotlin/com/ujwal/focusgram/feature/onboarding/OnboardingScreen.kt")
-        val nested = File("app/src/main/kotlin/com/ujwal/focusgram/feature/onboarding/OnboardingScreen.kt")
+        val direct = File("src/main/kotlin/com/ujwal/focusgram/pages/onboarding/OnboardingScreen.kt")
+        val nested = File("app/src/main/kotlin/com/ujwal/focusgram/pages/onboarding/OnboardingScreen.kt")
         return when {
             direct.exists() -> direct.readText()
             nested.exists() -> nested.readText()
@@ -36,8 +36,8 @@ class OnboardingScreenTest {
             onboardingSource.contains("onComplete: () -> Unit")
         )
 
-        val appFile = File("src/main/kotlin/com/ujwal/focusgram/ui/FocusGramApp.kt").let {
-            if (it.exists()) it else File("app/src/main/kotlin/com/ujwal/focusgram/ui/FocusGramApp.kt")
+        val appFile = File("src/main/kotlin/com/ujwal/focusgram/app/shell/FocusGramApp.kt").let {
+            if (it.exists()) it else File("app/src/main/kotlin/com/ujwal/focusgram/app/shell/FocusGramApp.kt")
         }
         val appSource = appFile.readText()
 
@@ -49,8 +49,8 @@ class OnboardingScreenTest {
 
     @Test
     fun testUpdateNoticeScreenPresentsReloginNoticeAndOkButton() {
-        val noticeFile = File("src/main/kotlin/com/ujwal/focusgram/feature/update/UpdateNoticeScreen.kt").let {
-            if (it.exists()) it else File("app/src/main/kotlin/com/ujwal/focusgram/feature/update/UpdateNoticeScreen.kt")
+        val noticeFile = File("src/main/kotlin/com/ujwal/focusgram/pages/update_notice/UpdateNoticeScreen.kt").let {
+            if (it.exists()) it else File("app/src/main/kotlin/com/ujwal/focusgram/pages/update_notice/UpdateNoticeScreen.kt")
         }
         val noticeSource = noticeFile.readText()
 
@@ -67,8 +67,8 @@ class OnboardingScreenTest {
             noticeSource.contains("\"Ok, fine\"")
         )
 
-        val appFile = File("src/main/kotlin/com/ujwal/focusgram/ui/FocusGramApp.kt").let {
-            if (it.exists()) it else File("app/src/main/kotlin/com/ujwal/focusgram/ui/FocusGramApp.kt")
+        val appFile = File("src/main/kotlin/com/ujwal/focusgram/app/shell/FocusGramApp.kt").let {
+            if (it.exists()) it else File("app/src/main/kotlin/com/ujwal/focusgram/app/shell/FocusGramApp.kt")
         }
         val appSource = appFile.readText()
         assertTrue(
@@ -79,8 +79,8 @@ class OnboardingScreenTest {
 
     @Test
     fun testGestureGuideGuaranteedOnFirstRunAndUpdated() {
-        val appFile = File("src/main/kotlin/com/ujwal/focusgram/ui/FocusGramApp.kt").let {
-            if (it.exists()) it else File("app/src/main/kotlin/com/ujwal/focusgram/ui/FocusGramApp.kt")
+        val appFile = File("src/main/kotlin/com/ujwal/focusgram/app/shell/FocusGramApp.kt").let {
+            if (it.exists()) it else File("app/src/main/kotlin/com/ujwal/focusgram/app/shell/FocusGramApp.kt")
         }
         val appSource = appFile.readText()
 

@@ -78,6 +78,9 @@ class GeckoSessionManager(private val runtime: GeckoRuntime) {
     }
 
     private var isOpen = false
+    private var isForeground = true
+    private var needsReloadAfterKill = false
+    private var lastRequestedUri: String? = null
     var isAuthenticated: Boolean = true
         private set
 
@@ -109,6 +112,28 @@ class GeckoSessionManager(private val runtime: GeckoRuntime) {
                     contentLength = headers["content-length"]?.toLongOrNull() ?: -1L,
                     bodyStream = response.body
                 )
+            }
+
+            override fun onKill(session: GeckoSession) {
+                Log.w(TAG, "GeckoSession child process was killed by OS; marking for recovery.")
+                isOpen = false
+                needsReloadAfterKill = true
+                if (isForeground) {
+                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                        recoverSessionIfNeeded()
+                    }
+                }
+            }
+
+            override fun onCrash(session: GeckoSession) {
+                Log.e(TAG, "GeckoSession child process crashed; marking for recovery.")
+                isOpen = false
+                needsReloadAfterKill = true
+                if (isForeground) {
+                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                        recoverSessionIfNeeded()
+                    }
+                }
             }
         }
     }
@@ -176,9 +201,11 @@ class GeckoSessionManager(private val runtime: GeckoRuntime) {
             override fun onPageStart(session: GeckoSession, url: String) {
                 Log.d(TAG, "Page started loading")
                 if (!url.startsWith("focusgram-download:") && !url.startsWith("focusgram-clipboard:") && !url.startsWith("javascript:")) {
-                    _isLoading.value = true
+                    val lowerUrl = url.lowercase()
+                    val isStoriesRoute = lowerUrl.contains("/stories/") || lowerUrl.endsWith("/stories") || lowerUrl.contains("/stories?")
+                    _isLoading.value = !isStoriesRoute
                     _currentUrl.value = url
-                    _progress.value = 10
+                    _progress.value = if (isStoriesRoute) 100 else 10
                     _hasNetworkError.value = false
                 }
             }
@@ -239,6 +266,9 @@ class GeckoSessionManager(private val runtime: GeckoRuntime) {
             session.open(runtime)
             isOpen = true
             session.setActive(true)
+            lastRequestedUri = initialUrl
+            _isLoading.value = !initialUrl.startsWith("about:")
+            _progress.value = if (_isLoading.value) 5 else 0
             if (!initialUrl.startsWith("about:") && !com.ujwal.focusgram.core.utils.NetworkUtils.isNetworkAvailable(com.ujwal.focusgram.FocusGramApp.instance)) {
                 _hasNetworkError.value = true
             }
@@ -254,35 +284,76 @@ class GeckoSessionManager(private val runtime: GeckoRuntime) {
     }
 
     fun openAndLoad(initialUrl: String = DEFAULT_URL, cookieHeader: String? = null) {
-        if (!isOpen) {
+        if (!isOpen || !session.isOpen) {
+            isOpen = false
             openSession(initialUrl, cookieHeader)
+        } else if (lastRequestedUri == initialUrl && _isLoading.value) {
+            // Application startup already opened this session and began loading the
+            // exact route. The shell may arrive later; attaching the view must not
+            // restart a slow mobile-network request.
+            session.setActive(true)
         } else {
             loadUri(initialUrl, cookieHeader)
         }
     }
 
     /**
+     * Reopens the [GeckoSession] and reloads the last URL if Android killed the content process
+     * while the app was minimized.
+     */
+    fun recoverSessionIfNeeded(): Boolean {
+        if (isOpen && session.isOpen && !needsReloadAfterKill) {
+            return false
+        }
+        val targetUrl = _currentUrl.value
+            .takeIf { it.isNotBlank() && !it.startsWith("javascript:") }
+            ?: DEFAULT_URL
+        Log.i(TAG, "Recovering GeckoSession (wasOpen=$isOpen, sessionOpen=${session.isOpen}, killed=$needsReloadAfterKill)...")
+        needsReloadAfterKill = false
+        if (!session.isOpen) {
+            session.open(runtime)
+        }
+        isOpen = true
+        extensionManager?.attachContentMessageDelegate(session)
+        session.setActive(true)
+        session.loadUri(targetUrl)
+        return true
+    }
+
+    /**
      * Pauses session, suspending active media and freeing background GPU memory.
      */
     fun onPause() {
-        if (isOpen) {
+        isForeground = false
+        if (isOpen && session.isOpen) {
             Log.d(TAG, "Suspending GeckoSession for background...")
             pauseMedia()
         }
     }
 
     /**
-     * Resumes session when the user returns to foreground.
+     * Resumes session when the user returns to foreground, recovering killed child processes.
      */
     fun onResume() {
-        if (isOpen) {
+        isForeground = true
+        if (recoverSessionIfNeeded()) {
+            return
+        }
+        if (isOpen && session.isOpen) {
             Log.d(TAG, "Resuming GeckoSession for foreground...")
             session.setActive(true)
         }
     }
 
     fun loadUri(uri: String, cookieHeader: String? = null) {
+        lastRequestedUri = uri
         _currentUrl.value = uri
+        if (!isOpen || !session.isOpen) {
+            session.open(runtime)
+            isOpen = true
+            needsReloadAfterKill = false
+            extensionManager?.attachContentMessageDelegate(session)
+        }
         session.setActive(true)
         if (!uri.startsWith("about:") && !com.ujwal.focusgram.core.utils.NetworkUtils.isNetworkAvailable(com.ujwal.focusgram.FocusGramApp.instance)) {
             _hasNetworkError.value = true
@@ -322,6 +393,11 @@ class GeckoSessionManager(private val runtime: GeckoRuntime) {
         if (!url.startsWith("javascript:")) {
             _currentUrl.value = url
             _islandMode.value = IslandMode.fromUrl(url)
+            val lowerUrl = url.lowercase()
+            if (lowerUrl.contains("/stories/") || lowerUrl.endsWith("/stories") || lowerUrl.contains("/stories?")) {
+                _isLoading.value = false
+                _progress.value = 100
+            }
         }
     }
 
@@ -384,6 +460,11 @@ class GeckoSessionManager(private val runtime: GeckoRuntime) {
                              document.querySelector('a[href="/direct/inbox/"]') ||
                              document.querySelector('a[href="/direct/inbox"]') ||
                              document.querySelector('a[href="/direct/"]');
+                    // Instagram may reuse the Messages icon for its compose route.
+                    // Never let a back action from a conversation land on /direct/new/.
+                    if (target && /\/direct\/new\/?(?:[?#].*)?$/i.test(target.getAttribute('href') || '')) {
+                        target = null;
+                    }
                 } else if (p.indexOf('/direct/t/') !== -1) {
                     target = document.querySelector('a[href*="' + p + '"]') ||
                              document.querySelector('a[href*="' + p.replace(/\/$/, '') + '"]');
@@ -393,6 +474,13 @@ class GeckoSessionManager(private val runtime: GeckoRuntime) {
                              document.querySelector('a[href="' + p.replace(/\/$/, '') + '"]') ||
                              document.querySelector('a[href="' + p.replace(/\/$/, '') + '/"]') ||
                              document.querySelector('[data-fg-hide] a[href*="' + p.replace(/\/$/, '') + '"]');
+                }
+
+                if (target && target.getBoundingClientRect) {
+                    var rect = target.getBoundingClientRect();
+                    if (rect.width <= 0 || rect.height <= 0 || target.closest('[data-fg-hide], [data-focusgram-hidden-bottom-bar]')) {
+                        target = null;
+                    }
                 }
 
                 if (target) {
@@ -426,10 +514,7 @@ class GeckoSessionManager(private val runtime: GeckoRuntime) {
     fun openProfileSpa() {
         val js = """
             try {
-                if (window.__focusgramOpenProfile) {
-                    window.__focusgramOpenProfile();
-                    return;
-                }
+                if (window.__focusgramOpenProfile && window.__focusgramOpenProfile() === true) return;
                 var blocked = ['/accounts', '/explore', '/direct', '/create', '/stories', '/notifications', '/activity', '/p'];
                 function isProfileHref(href) {
                     if (!href) return false;
@@ -448,8 +533,8 @@ class GeckoSessionManager(private val runtime: GeckoRuntime) {
                     '[data-fg-hide] a:has(img)',
                     'nav a:has(img)',
                     'div[role="navigation"] a:has(img)',
-                    'a[role="link"]:has(img[alt*="profile" i])',
-                    'a[role="link"]:has(img[alt*="\\'s profile picture" i])'
+                    'a[aria-label*="profile" i]',
+                    'a[role="link"]:has(img[alt*="profile" i])'
                 ];
                 for (var s = 0; s < imgSelectors.length && !profileLink; s++) {
                     var list = document.querySelectorAll(imgSelectors[s]);
@@ -467,10 +552,7 @@ class GeckoSessionManager(private val runtime: GeckoRuntime) {
                     }
                 }
                 if (profileLink) {
-                    profileLink.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, view: window }));
-                    profileLink.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true, view: window }));
-                    profileLink.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }));
-                    profileLink.click();
+                    window.location.assign(new URL(profileLink.getAttribute('href'), window.location.origin).href);
                     return;
                 }
                 var username = (window._sharedData && window._sharedData.config && window._sharedData.config.viewer && window._sharedData.config.viewer.username) ||
@@ -478,11 +560,9 @@ class GeckoSessionManager(private val runtime: GeckoRuntime) {
                                window.__viewerUsername;
                 if (username) {
                     window.location.assign('https://www.instagram.com/' + username + '/');
-                    return;
                 }
-                window.location.assign('https://www.instagram.com/');
             } catch(e) {
-                window.location.assign('https://www.instagram.com/');
+                console.warn('[FocusGram] Profile navigation failed:', e);
             }
         """.trimIndent()
         evaluateJs(js)
@@ -581,7 +661,7 @@ class GeckoSessionManager(private val runtime: GeckoRuntime) {
         val isRootHome = path == "/" || path.isEmpty()
 
         if (isDmThread) {
-            navigateTo("https://www.instagram.com/direct/inbox/")
+            loadUri("https://www.instagram.com/direct/inbox/")
             return true
         }
         if (isDmInbox) {
@@ -637,6 +717,7 @@ class GeckoSessionManager(private val runtime: GeckoRuntime) {
 
     fun resumeMedia() {
         try {
+            if (recoverSessionIfNeeded()) return
             session.setActive(true)
             val resumeJs = "try { window.__fgMediaPaused = false; } catch(_) {}"
             evaluateJs(resumeJs)
@@ -646,7 +727,7 @@ class GeckoSessionManager(private val runtime: GeckoRuntime) {
     }
 
     fun close() {
-        if (isOpen) {
+        if (isOpen || session.isOpen) {
             Log.i(TAG, "Closing GeckoSession...")
             session.close()
             isOpen = false

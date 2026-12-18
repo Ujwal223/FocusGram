@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "FocusGram Content Engine",
-  "version": "3.4.1",
+  "version": "3.5.4",
   "description": "Privacy-preserving network-level content blocking, stealth protection, and cosmetic filtering for FocusGram.",
   "author": "FocusGram Project",
   "homepage_url": "https://github.com/Ujwal223/FocusGram",

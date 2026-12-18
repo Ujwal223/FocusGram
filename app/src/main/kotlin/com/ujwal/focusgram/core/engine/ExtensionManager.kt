@@ -4,8 +4,8 @@ import android.util.Log
 import com.ujwal.focusgram.FocusGramApp
 import com.ujwal.focusgram.core.model.FocusSettings
 import com.ujwal.focusgram.core.model.IslandMode
-import com.ujwal.focusgram.feature.followtracker.FollowListType
-import com.ujwal.focusgram.feature.followtracker.FollowUserSnapshot
+import com.ujwal.focusgram.features.followtracker.FollowListType
+import com.ujwal.focusgram.features.followtracker.FollowUserSnapshot
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -68,46 +68,51 @@ class ExtensionManager(private val runtime: GeckoRuntime) {
      * share one handler so the headless DM watcher can deliver directly to Android
      * if its extension background page is not ready yet.
      */
-    private val nativeMessageDelegate = object : WebExtension.MessageDelegate {
-        override fun onMessage(nativeApp: String, message: Any, sender: WebExtension.MessageSender): GeckoResult<Any>? {
-            val action = (message as? JSONObject)?.optString("action")
-                ?: (message as? String)?.let { try { JSONObject(it).optString("action") } catch (_: Exception) { null } }
-            Log.d(TAG, "onMessage from $nativeApp: action=$action")
-            handleIncomingMessage(message)
-            if (action == "getSettings") {
-                val response = JSONObject()
-                    .put("status", "ok")
-                    .put("action", "updateSettings")
-                    .put("settings", buildSettingsJson(cachedSettings))
-                    .put("revealMode", cachedSettings.unblurMode)
-                return GeckoResult.fromValue(response)
-            }
-            return GeckoResult.fromValue(JSONObject().put("status", "ok"))
-        }
+    private val nativeMessageDelegate = createNativeMessageDelegate(isBackgroundDmSession = false)
+    private val backgroundDmMessageDelegate = createNativeMessageDelegate(isBackgroundDmSession = true)
 
-        override fun onConnect(port: WebExtension.Port) {
-            Log.i(TAG, "WebExtension native port connected: ${port.name}")
-            if (!activePorts.contains(port)) {
-                activePorts.add(port)
+    private fun createNativeMessageDelegate(isBackgroundDmSession: Boolean): WebExtension.MessageDelegate {
+        return object : WebExtension.MessageDelegate {
+            override fun onMessage(nativeApp: String, message: Any, sender: WebExtension.MessageSender): GeckoResult<Any>? {
+                val action = (message as? JSONObject)?.optString("action")
+                    ?: (message as? String)?.let { try { JSONObject(it).optString("action") } catch (_: Exception) { null } }
+                Log.d(TAG, "onMessage from $nativeApp: action=$action")
+                handleIncomingMessage(message, isBackgroundDmSession = isBackgroundDmSession)
+                if (action == "getSettings") {
+                    val response = JSONObject()
+                        .put("status", "ok")
+                        .put("action", "updateSettings")
+                        .put("settings", buildSettingsJson(cachedSettings))
+                        .put("revealMode", cachedSettings.unblurMode)
+                    return GeckoResult.fromValue(response)
+                }
+                return GeckoResult.fromValue(JSONObject().put("status", "ok"))
             }
-            port.setDelegate(object : WebExtension.PortDelegate {
-                override fun onPortMessage(message: Any, p: WebExtension.Port) {
-                    val action = (message as? JSONObject)?.optString("action")
-                        ?: (message as? String)?.let { try { JSONObject(it).optString("action") } catch (_: Exception) { null } }
-                    Log.d(TAG, "onPortMessage action: $action")
-                    handleIncomingMessage(message, sourcePort = p)
-                }
 
-                override fun onDisconnect(p: WebExtension.Port) {
-                    Log.i(TAG, "WebExtension port disconnected: ${p.name}")
-                    activePorts.remove(p)
+            override fun onConnect(port: WebExtension.Port) {
+                Log.i(TAG, "WebExtension native port connected: ${port.name}")
+                if (!activePorts.contains(port)) {
+                    activePorts.add(port)
                 }
-            })
-            sendSettingsToPort(port, cachedSettings)
-            try {
-                port.postMessage(JSONObject().put("revealMode", cachedSettings.unblurMode))
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed to send initial revealMode to port: ${e.message}", e)
+                port.setDelegate(object : WebExtension.PortDelegate {
+                    override fun onPortMessage(message: Any, p: WebExtension.Port) {
+                        val action = (message as? JSONObject)?.optString("action")
+                            ?: (message as? String)?.let { try { JSONObject(it).optString("action") } catch (_: Exception) { null } }
+                        Log.d(TAG, "onPortMessage action: $action")
+                        handleIncomingMessage(message, sourcePort = p, isBackgroundDmSession = isBackgroundDmSession)
+                    }
+
+                    override fun onDisconnect(p: WebExtension.Port) {
+                        Log.i(TAG, "WebExtension port disconnected: ${p.name}")
+                        activePorts.remove(p)
+                    }
+                })
+                sendSettingsToPort(port, cachedSettings)
+                try {
+                    port.postMessage(JSONObject().put("revealMode", cachedSettings.unblurMode))
+                } catch (e: Exception) {
+                    Log.e(TAG, "Failed to send initial revealMode to port: ${e.message}", e)
+                }
             }
         }
     }
@@ -166,25 +171,36 @@ class ExtensionManager(private val runtime: GeckoRuntime) {
     }
 
     /** Enables native messages originating from content scripts in [session]. */
-    fun attachContentMessageDelegate(session: GeckoSession) {
+    fun attachContentMessageDelegate(session: GeckoSession, isBackgroundDmSession: Boolean = false) {
         val extension = contentBlockerExtension ?: return
         try {
-            session.webExtensionController.setMessageDelegate(extension, nativeMessageDelegate, "focusgram")
-            Log.i(TAG, "Attached content-script native message delegate to GeckoSession")
+            val delegate = if (isBackgroundDmSession) backgroundDmMessageDelegate else nativeMessageDelegate
+            session.webExtensionController.setMessageDelegate(extension, delegate, "focusgram")
+            Log.i(TAG, "Attached content-script native message delegate to GeckoSession (bgDm=$isBackgroundDmSession)")
         } catch (e: Exception) {
             Log.e(TAG, "Failed attaching content-script message delegate: ${e.message}", e)
         }
     }
 
-    private fun handleIncomingMessage(message: Any, sourcePort: WebExtension.Port? = null) {
+    private fun handleIncomingMessage(
+        message: Any,
+        sourcePort: WebExtension.Port? = null,
+        isBackgroundDmSession: Boolean = false
+    ) {
         val json = when (message) {
             is JSONObject -> message
             is String -> try { JSONObject(message) } catch (_: Exception) { null }
             else -> null
         } ?: return
 
+        val action = json.optString("action")
+        // Background headless DM sessions must never overwrite foreground auth, route, or modal UI state.
+        if (isBackgroundDmSession && action !in BACKGROUND_DM_ALLOWED_ACTIONS) {
+            return
+        }
+
         val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
-        when (json.optString("action")) {
+        when (action) {
             "openSettings" -> {
                 Log.i(TAG, "Received openSettings request from Instagram web")
                 mainHandler.post { onOpenSettings?.invoke() }
@@ -461,6 +477,9 @@ class ExtensionManager(private val runtime: GeckoRuntime) {
                             }
                         }
                     }
+                    if (com.ujwal.focusgram.BuildConfig.DEBUG) {
+                        Log.d(TAG, "Follow Insights native bridge received type=${listType.pathSegment}, users=${users.size}, first=${json.optBoolean("isFirstPage", false)}, hasMore=${json.optBoolean("hasMore", false)}")
+                    }
                     mainHandler.post {
                         onFollowListBatch?.invoke(
                             pageUsername, listType, targetIgId,
@@ -468,6 +487,8 @@ class ExtensionManager(private val runtime: GeckoRuntime) {
                             json.optBoolean("isFirstPage", false), users
                         )
                     }
+                } else if (com.ujwal.focusgram.BuildConfig.DEBUG) {
+                    Log.d(TAG, "Follow Insights batch rejected: invalid route metadata")
                 }
             }
             "followAvatarsHydrated" -> {
@@ -527,6 +548,7 @@ class ExtensionManager(private val runtime: GeckoRuntime) {
             put("customBioFontsEnabled", settings.customBioFontsEnabled)
             put("followTrackerEnabled", settings.followTrackerEnabled)
             put("dmExtendedFileUploadEnabled", settings.dmExtendedFileUploadEnabled)
+            put("sanitizeLinks", settings.sanitizeLinks)
             put("debugLogs", com.ujwal.focusgram.BuildConfig.DEBUG)
             put("ghostModeEnabled", settings.ghostModeEnabled)
             put("ghostHideStorySeen", settings.ghostHideStorySeen)
@@ -749,5 +771,14 @@ class ExtensionManager(private val runtime: GeckoRuntime) {
         private const val TAG = "ExtensionManager"
         const val CONTENT_BLOCKER_EXTENSION_ID = "focusgram@ujwal.name.np"
         const val CONTENT_BLOCKER_ASSET_URI = "resource://android/assets/extensions/content-engine/"
+        private val BACKGROUND_DM_ALLOWED_ACTIONS = setOf(
+            "dmReceived",
+            "dmWatcherReady",
+            "dmWatcherStatus",
+            "dmBadgeCountChanged",
+            "dmThreadRead",
+            "dmAllThreadsRead",
+            "getSettings"
+        )
     }
 }

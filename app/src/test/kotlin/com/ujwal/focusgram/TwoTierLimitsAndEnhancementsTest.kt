@@ -2,7 +2,7 @@ package com.ujwal.focusgram
 
 import com.ujwal.focusgram.core.model.FocusSettings
 import com.ujwal.focusgram.core.utils.TimeFormatters
-import com.ujwal.focusgram.feature.history.ReelEntry
+import com.ujwal.focusgram.features.history.ReelEntry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -69,7 +69,7 @@ class TwoTierLimitsAndEnhancementsTest {
 
     @Test
     fun testScreenTimeServicePauseAndResumeSupport() {
-        val serviceSource = getFile("src/main/kotlin/com/ujwal/focusgram/feature/screentime/ScreenTimeService.kt").readText()
+        val serviceSource = getFile("src/main/kotlin/com/ujwal/focusgram/features/screentime/ScreenTimeService.kt").readText()
         assertTrue("ScreenTimeService must define ACTION_PAUSE",
             serviceSource.contains("ACTION_PAUSE = \"com.ujwal.focusgram.action.PAUSE_SESSION\""))
         assertTrue("ScreenTimeService must define ACTION_RESUME",
@@ -80,7 +80,7 @@ class TwoTierLimitsAndEnhancementsTest {
 
     @Test
     fun testFocusGramAppPausesTimerOutsideMainWebview() {
-        val appSource = getFile("src/main/kotlin/com/ujwal/focusgram/ui/FocusGramApp.kt").readText()
+        val appSource = getFile("src/main/kotlin/com/ujwal/focusgram/app/shell/FocusGramApp.kt").readText()
         assertTrue("FocusGramApp must pause ticker when destination != MAIN_WEBVIEW",
             appSource.contains("destination == AppDestination.MAIN_WEBVIEW"))
         assertTrue("FocusGramApp must send pauseSession when destination != MAIN_WEBVIEW",
@@ -164,7 +164,7 @@ class TwoTierLimitsAndEnhancementsTest {
 
     @Test
     fun testTwoTierExtensionsArchitectureSeparation() {
-        val appSource = getFile("src/main/kotlin/com/ujwal/focusgram/ui/FocusGramApp.kt").readText()
+        val appSource = getFile("src/main/kotlin/com/ujwal/focusgram/app/shell/FocusGramApp.kt").readText()
 
         // Daily limit gate must be separate from Session Exhausted gate
         assertTrue("FocusGramApp must render DailyLimitGateScreen",
@@ -203,10 +203,10 @@ class TwoTierLimitsAndEnhancementsTest {
 
     @Test
     fun testDebugBypassOptionsForCooldownAndDailyLimit() {
-        val dailyGateSource = getFile("src/main/kotlin/com/ujwal/focusgram/feature/session/DailyLimitGateScreen.kt").readText()
-        val sessionGateSource = getFile("src/main/kotlin/com/ujwal/focusgram/feature/session/SessionExhaustedScreen.kt").readText()
-        val cooldownGateSource = getFile("src/main/kotlin/com/ujwal/focusgram/feature/wellness/CooldownGateScreen.kt").readText()
-        val appSource = getFile("src/main/kotlin/com/ujwal/focusgram/ui/FocusGramApp.kt").readText()
+        val dailyGateSource = getFile("src/main/kotlin/com/ujwal/focusgram/pages/daily_limit_gate/DailyLimitGateScreen.kt").readText()
+        val sessionGateSource = getFile("src/main/kotlin/com/ujwal/focusgram/pages/session_exhausted/SessionExhaustedScreen.kt").readText()
+        val cooldownGateSource = getFile("src/main/kotlin/com/ujwal/focusgram/pages/cooldown_gate/CooldownGateScreen.kt").readText()
+        val appSource = getFile("src/main/kotlin/com/ujwal/focusgram/app/shell/FocusGramApp.kt").readText()
 
         assertTrue("DailyLimitGateScreen must define onDebugBypass parameter",
             dailyGateSource.contains("onDebugBypass: (() -> Unit)? = null"))
@@ -227,7 +227,7 @@ class TwoTierLimitsAndEnhancementsTest {
 
     @Test
     fun testAboutDialogSafeIconRasterization() {
-        val settingsSource = getFile("src/main/kotlin/com/ujwal/focusgram/feature/settings/SettingsScreen.kt").readText()
+        val settingsSource = getFile("src/main/kotlin/com/ujwal/focusgram/pages/settings/SettingsScreen.kt").readText()
         assertFalse("SettingsScreen must not pass R.mipmap.ic_launcher to painterResource (causes crash on adaptive icon XML)",
             settingsSource.contains("painterResource(R.mipmap.ic_launcher)") ||
             settingsSource.contains("painterResource(id = R.mipmap.ic_launcher)"))
@@ -237,8 +237,8 @@ class TwoTierLimitsAndEnhancementsTest {
 
     @Test
     fun testDebugMenuInSettingsScreen() {
-        val settingsSource = getFile("src/main/kotlin/com/ujwal/focusgram/feature/settings/SettingsScreen.kt").readText()
-        val appSource = getFile("src/main/kotlin/com/ujwal/focusgram/ui/FocusGramApp.kt").readText()
+        val settingsSource = getFile("src/main/kotlin/com/ujwal/focusgram/pages/settings/SettingsScreen.kt").readText()
+        val appSource = getFile("src/main/kotlin/com/ujwal/focusgram/app/shell/FocusGramApp.kt").readText()
         assertTrue("SettingsScreen must have DEVELOPER DIAGNOSTICS section",
             settingsSource.contains("DEVELOPER DIAGNOSTICS"))
         assertTrue("SettingsScreen must contain Debug Diagnostics Menu row",
@@ -249,7 +249,7 @@ class TwoTierLimitsAndEnhancementsTest {
 
     @Test
     fun testExtrasSubpageCategorization() {
-        val settingsSource = getFile("src/main/kotlin/com/ujwal/focusgram/feature/settings/SettingsScreen.kt").readText()
+        val settingsSource = getFile("src/main/kotlin/com/ujwal/focusgram/pages/settings/SettingsScreen.kt").readText()
         assertTrue("SettingsScreen ExtrasSubpage must have OTHERS section title",
             settingsSource.contains("IOSSectionTitle(title = \"OTHERS\")"))
         assertFalse("SettingsScreen ExtrasSubpage must no longer have INSTAGRAM section title",
@@ -265,7 +265,7 @@ class TwoTierLimitsAndEnhancementsTest {
 
     @Test
     fun testCupertinoWheelPickerAlignmentAndPrecision() {
-        val onboardingSource = getFile("src/main/kotlin/com/ujwal/focusgram/feature/onboarding/OnboardingScreen.kt").readText()
+        val onboardingSource = getFile("src/main/kotlin/com/ujwal/focusgram/pages/onboarding/OnboardingScreen.kt").readText()
         val pickerSource = getFile("src/main/kotlin/com/ujwal/focusgram/core/ui/components/CupertinoWheelPicker.kt").readText()
 
         assertFalse("OnboardingScreen must not force fixed height(160.dp) on CupertinoWheelPicker",

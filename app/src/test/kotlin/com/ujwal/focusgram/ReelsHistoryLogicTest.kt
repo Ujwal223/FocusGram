@@ -1,7 +1,7 @@
 package com.ujwal.focusgram
 
 import com.ujwal.focusgram.core.database.ReelsHistoryItem
-import com.ujwal.focusgram.feature.history.ReelsHistoryRepository
+import com.ujwal.focusgram.features.history.ReelsHistoryRepository
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -69,7 +69,7 @@ class ReelsHistoryLogicTest {
     fun testReelHistoryOperations() {
         val tempFile = java.io.File.createTempFile("reel_test", ".json")
         try {
-            val history = com.ujwal.focusgram.feature.history.ReelHistory(tempFile)
+            val history = com.ujwal.focusgram.features.history.ReelHistory(tempFile)
             assertEquals(0, history.sessionCount.value)
             assertEquals(0, history.items.value.size)
 
@@ -115,7 +115,7 @@ class ReelsHistoryLogicTest {
     fun testReelDeduplicationByAuthorAndCaptionAndPlaceholder() {
         val tempFile = java.io.File.createTempFile("reel_dedup_test", ".json")
         try {
-            val history = com.ujwal.focusgram.feature.history.ReelHistory(tempFile)
+            val history = com.ujwal.focusgram.features.history.ReelHistory(tempFile)
 
             // Step 1: Initial watch recorded with username placeholder as code
             history.onWatched("plainwalk_app", "plainwalk_app", "How about a little side trip?")
@@ -148,7 +148,7 @@ class ReelsHistoryLogicTest {
     fun testReelHistoryClearTimeframes() {
         val tempFile = java.io.File.createTempFile("reel_clear_timeframe_test", ".json")
         try {
-            val history = com.ujwal.focusgram.feature.history.ReelHistory(tempFile)
+            val history = com.ujwal.focusgram.features.history.ReelHistory(tempFile)
             val now = System.currentTimeMillis()
             val dayMs = 24 * 60 * 60 * 1000L
 
@@ -192,7 +192,7 @@ class ReelsHistoryLogicTest {
     fun testDistinctReelCodesNeverMerge() {
         // Distinct valid shortcodes must never be collapsed together even if author and caption match
         assertFalse(
-            com.ujwal.focusgram.feature.history.ReelHistory.isMatchingReel(
+            com.ujwal.focusgram.features.history.ReelHistory.isMatchingReel(
                 codeA = "DF5a_reel1",
                 authorA = "popular_creator",
                 captionA = "Daily vlog part 1 #vlog #fun",
@@ -208,7 +208,7 @@ class ReelsHistoryLogicTest {
         val tempFile = java.io.File.createTempFile("reel_cooldown_test", ".json")
         try {
             // Instantiate with 30s cooldown
-            val history = com.ujwal.focusgram.feature.history.ReelHistory(tempFile, minRewatchIntervalMs = 30_000L)
+            val history = com.ujwal.focusgram.features.history.ReelHistory(tempFile, minRewatchIntervalMs = 30_000L)
 
             // Initial view
             history.onWatched("unique_code_1", "creator1", "My awesome reel")

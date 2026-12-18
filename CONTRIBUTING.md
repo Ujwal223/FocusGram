@@ -4,6 +4,7 @@ Thank you for your interest in contributing to FocusGram! FocusGram is a free, o
 
 ---
 
+
 ## Pull Request Scope & Restrictions
 
 Merge requests containing only the following changes will **NOT** be accepted:

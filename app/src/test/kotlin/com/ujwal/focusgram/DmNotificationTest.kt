@@ -92,7 +92,7 @@ class DmNotificationTest {
 
     @Test
     fun testSingleMessageEventsUseTheirActualPreviewForDeduplication() {
-        val managerFile = getFile("src/main/kotlin/com/ujwal/focusgram/feature/notifications/DmNotificationManager.kt")
+        val managerFile = getFile("src/main/kotlin/com/ujwal/focusgram/features/notifications/DmNotificationManager.kt")
         val code = managerFile.readText()
 
         assertTrue(
@@ -243,7 +243,7 @@ class DmNotificationTest {
 
     @Test
     fun testSettingsScreenDmSectionAndWarningDialogIntegrity() {
-        val settingsScreenFile = getFile("src/main/kotlin/com/ujwal/focusgram/feature/settings/SettingsScreen.kt")
+        val settingsScreenFile = getFile("src/main/kotlin/com/ujwal/focusgram/pages/settings/SettingsScreen.kt")
         assertTrue("SettingsScreen.kt must exist", settingsScreenFile.exists())
         val code = settingsScreenFile.readText()
 
@@ -260,7 +260,7 @@ class DmNotificationTest {
 
     @Test
     fun testDmNotificationServiceLifecycleActions() {
-        val serviceFile = getFile("src/main/kotlin/com/ujwal/focusgram/feature/notifications/DmNotificationService.kt")
+        val serviceFile = getFile("src/main/kotlin/com/ujwal/focusgram/features/notifications/DmNotificationService.kt")
         assertTrue("DmNotificationService.kt must exist", serviceFile.exists())
         val code = serviceFile.readText()
 
@@ -358,7 +358,7 @@ class DmNotificationTest {
         assertTrue("Pause drawable must be a vector", pauseXml.contains("<vector"))
         assertTrue("Pause drawable must define viewport", pauseXml.contains("android:viewportWidth=\"24\""))
 
-        val serviceFile = getFile("src/main/kotlin/com/ujwal/focusgram/feature/screentime/ScreenTimeService.kt")
+        val serviceFile = getFile("src/main/kotlin/com/ujwal/focusgram/features/screentime/ScreenTimeService.kt")
         assertTrue("ScreenTimeService.kt must exist", serviceFile.exists())
         val serviceCode = serviceFile.readText()
         assertTrue("ScreenTimeService must use ic_clock_notification", serviceCode.contains("ic_clock_notification"))
@@ -380,7 +380,7 @@ class DmNotificationTest {
         val settings = com.ujwal.focusgram.core.model.FocusSettings()
         assertFalse("hideNotesTray must default to false", settings.hideNotesTray)
 
-        val settingsScreenFile = getFile("src/main/kotlin/com/ujwal/focusgram/feature/settings/SettingsScreen.kt")
+        val settingsScreenFile = getFile("src/main/kotlin/com/ujwal/focusgram/pages/settings/SettingsScreen.kt")
         val settingsCode = settingsScreenFile.readText()
         assertTrue("SettingsScreen must contain 'Hide Notes Tray'", settingsCode.contains("Hide Notes Tray"))
         assertTrue("SettingsScreen must contain 'Choose which page to open on app launch'", settingsCode.contains("Choose which page to open on app launch"))

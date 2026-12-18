@@ -2,7 +2,7 @@ package com.ujwal.focusgram
 
 import com.ujwal.focusgram.core.model.FocusSettings
 import com.ujwal.focusgram.feature.settings.SettingsSubpage
-import com.ujwal.focusgram.feature.wellness.isSingleCharOrDelete
+import com.ujwal.focusgram.pages.effort_friction_gate.isSingleCharOrDelete
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -111,7 +111,7 @@ class FocusFeaturesEnhancementsTest {
                 script.contains("const markRevealed") && script.contains("let ancestor = target.parentElement"))
         }
 
-        val settingsScreen = getFile("src/main/kotlin/com/ujwal/focusgram/feature/settings/SettingsScreen.kt").readText()
+        val settingsScreen = getFile("src/main/kotlin/com/ujwal/focusgram/pages/settings/SettingsScreen.kt").readText()
         assertTrue("Blur Reels setting must be presented as Blur Videos", settingsScreen.contains("title = \"Blur Videos\""))
     }
 
@@ -133,14 +133,14 @@ class FocusFeaturesEnhancementsTest {
             source.contains("createOneShot(35L") || source.contains("createOneShot(30L"))
         assertTrue("Must provide session completion waveform pattern", source.contains("createWaveform(pattern"))
 
-        val sessionExhaustedSource = getFile("src/main/kotlin/com/ujwal/focusgram/feature/session/SessionExhaustedScreen.kt").readText()
+        val sessionExhaustedSource = getFile("src/main/kotlin/com/ujwal/focusgram/pages/session_exhausted/SessionExhaustedScreen.kt").readText()
         assertTrue("SessionExhaustedScreen must trigger session completion alert vibration",
             sessionExhaustedSource.contains("HapticHelper.performSessionCompletionAlert"))
     }
 
     @Test
     fun testAdsterraDirectContainerAndPreloader() {
-        val source = getFile("src/main/kotlin/com/ujwal/focusgram/feature/wellness/AdsterraAdScreen.kt").readText()
+        val source = getFile("src/main/kotlin/com/ujwal/focusgram/pages/rewarded_ad/AdsterraAdScreen.kt").readText()
         val ad1DivIdx = source.indexOf("container-e8a9b107824c939fb63d96c218c1336a")
         val ad1ScriptIdx = source.indexOf("https://pl18364273.effectivecpmnetwork.com/e8a9b107824c939fb63d96c218c1336a/invoke.js")
         assertTrue("Ad 1 container div must appear before the invoke script", ad1DivIdx != -1 && ad1ScriptIdx != -1 && ad1DivIdx < ad1ScriptIdx)
@@ -150,12 +150,13 @@ class FocusFeaturesEnhancementsTest {
         assertTrue("Must sanitize User-Agent to remove ; wv", source.contains("replace(\"; wv\", \"\")"))
         assertTrue("Must handle window creation in WebChromeClient", source.contains("onCreateWindow"))
         assertTrue("Must restart countdown on reload", source.contains("timerCycle"))
-        assertTrue("Must provide AdPreloader with prewarm", source.contains("object AdPreloader") && source.contains("fun prewarm"))
+        val preloaderSource = getFile("src/main/kotlin/com/ujwal/focusgram/features/wellness/AdPreloader.kt").readText()
+        assertTrue("Must provide AdPreloader with prewarm", preloaderSource.contains("object AdPreloader") && preloaderSource.contains("fun prewarm"))
     }
 
     @Test
     fun testStrictGatePrioritySequenceInFocusGramApp() {
-        val source = getFile("src/main/kotlin/com/ujwal/focusgram/ui/FocusGramApp.kt").readText()
+        val source = getFile("src/main/kotlin/com/ujwal/focusgram/app/shell/FocusGramApp.kt").readText()
         // Priority: AppLOCK -> Daily limit reached -> Session Exhausted -> Cooldown -> Breathe Gate -> Effort Friction challenge -> Set your intention
         val lockIdx = source.indexOf("if (shouldShowLock)")
         val dailyLimitIdx = source.indexOf("if (isDailyLimitExhausted && destination != AppDestination.ADSTERRA_REWARDED)")
@@ -183,7 +184,7 @@ class FocusFeaturesEnhancementsTest {
 
     @Test
     fun testSubpageBackNavigationAlwaysReturnsToSettings() {
-        val source = getFile("src/main/kotlin/com/ujwal/focusgram/ui/FocusGramApp.kt").readText()
+        val source = getFile("src/main/kotlin/com/ujwal/focusgram/app/shell/FocusGramApp.kt").readText()
         assertTrue("BackHandler must route subpages to SETTINGS",
             source.contains("destination in listOf(") &&
             source.contains("AppDestination.APP_LOCK_SETTINGS") &&
@@ -214,7 +215,7 @@ class FocusFeaturesEnhancementsTest {
             delegateSource.contains("minimalModeEnabled") &&
             delegateSource.contains("https://www.instagram.com/direct/inbox/"))
 
-        val navBarSource = getFile("src/main/kotlin/com/ujwal/focusgram/feature/navigation/NativeBottomNavBar.kt").readText()
+        val navBarSource = getFile("src/main/kotlin/com/ujwal/focusgram/app/navigation/NativeBottomNavBar.kt").readText()
         assertTrue("Native bottom nav bar in minimal mode must only display MESSAGES and PROFILE",
             navBarSource.contains("listOf(NavTab.MESSAGES, NavTab.PROFILE)"))
     }
@@ -238,7 +239,7 @@ class FocusFeaturesEnhancementsTest {
 
     @Test
     fun testNativeBottomNavBarBlurAndGlassStyling() {
-        val navBarSource = getFile("src/main/kotlin/com/ujwal/focusgram/feature/navigation/NativeBottomNavBar.kt").readText()
+        val navBarSource = getFile("src/main/kotlin/com/ujwal/focusgram/app/navigation/NativeBottomNavBar.kt").readText()
         assertTrue("NavBar must include frosted glass blur layer",
             navBarSource.contains(".blur(20.dp)"))
         assertTrue("NavBar must include glassBorderBrush",
@@ -340,11 +341,11 @@ class FocusFeaturesEnhancementsTest {
 
     @Test
     fun testReelsTopBarWatchedCount() {
-        val appSource = getFile("src/main/kotlin/com/ujwal/focusgram/ui/FocusGramApp.kt").readText()
+        val appSource = getFile("src/main/kotlin/com/ujwal/focusgram/app/shell/FocusGramApp.kt").readText()
         assertTrue("FocusGramApp must pass reelsWatchedSessionCount directly to ReelsTopBar",
             appSource.contains("watchedCount = reelsWatchedSessionCount"))
 
-        val topBarSource = getFile("src/main/kotlin/com/ujwal/focusgram/feature/navigation/ReelsTopBar.kt").readText()
+        val topBarSource = getFile("src/main/kotlin/com/ujwal/focusgram/app/navigation/ReelsTopBar.kt").readText()
         assertTrue("ReelsTopBar must default watchedCount to 0",
             topBarSource.contains("watchedCount: Int = 0"))
     }
@@ -528,7 +529,7 @@ class FocusFeaturesEnhancementsTest {
 
     @Test
     fun testPersistentNotificationTitleUsesSessionTimer() {
-        val serviceSource = getFile("src/main/kotlin/com/ujwal/focusgram/feature/screentime/ScreenTimeService.kt").readText()
+        val serviceSource = getFile("src/main/kotlin/com/ujwal/focusgram/features/screentime/ScreenTimeService.kt").readText()
         assertTrue("ScreenTimeService must format active title as 'Session Timer'",
             serviceSource.contains("val title = \"Session Timer\"") || serviceSource.contains("val initialTitle = \"Session Timer\""))
         assertFalse("ScreenTimeService must NOT include \$timeStr in active title so system chronometer renders cleanly",
@@ -566,7 +567,7 @@ class FocusFeaturesEnhancementsTest {
 
     @Test
     fun testGhostModeMainToggleRequiresAdReward() {
-        val settingsSource = getFile("src/main/kotlin/com/ujwal/focusgram/feature/settings/SettingsScreen.kt").readText()
+        val settingsSource = getFile("src/main/kotlin/com/ujwal/focusgram/pages/settings/SettingsScreen.kt").readText()
 
         assertTrue(
             "GhostModeSubpage must accept onRequestAdReward parameter",
@@ -590,7 +591,7 @@ class FocusFeaturesEnhancementsTest {
 
     @Test
     fun testScreenTimeServiceShowsSelectedSessionTimeInSubtitle() {
-        val serviceSource = getFile("src/main/kotlin/com/ujwal/focusgram/feature/screentime/ScreenTimeService.kt").readText()
+        val serviceSource = getFile("src/main/kotlin/com/ujwal/focusgram/features/screentime/ScreenTimeService.kt").readText()
         assertTrue(
             "ScreenTimeService must accept EXTRA_SESSION_DURATION_MINUTES",
             serviceSource.contains("EXTRA_SESSION_DURATION_MINUTES = \"extra_session_duration_minutes\"")
@@ -607,7 +608,7 @@ class FocusFeaturesEnhancementsTest {
 
     @Test
     fun testBottomNavSessionProgressAnimationWiring() {
-        val navSource = getFile("src/main/kotlin/com/ujwal/focusgram/feature/navigation/NativeBottomNavBar.kt").readText()
+        val navSource = getFile("src/main/kotlin/com/ujwal/focusgram/app/navigation/NativeBottomNavBar.kt").readText()
         assertTrue(
             "NativeBottomNavBar must support sessionProgress parameter",
             navSource.contains("sessionProgress: Float = 0f")
@@ -619,7 +620,7 @@ class FocusFeaturesEnhancementsTest {
                 navSource.contains("Color(0xFFFFD700)")
         )
 
-        val settingsSource = getFile("src/main/kotlin/com/ujwal/focusgram/feature/settings/SettingsScreen.kt").readText()
+        val settingsSource = getFile("src/main/kotlin/com/ujwal/focusgram/pages/settings/SettingsScreen.kt").readText()
         assertTrue(
             "Settings Extras subpage must have 'Show session time in bottom bar' toggle",
             settingsSource.contains("Show session time in bottom bar") &&
@@ -629,7 +630,7 @@ class FocusFeaturesEnhancementsTest {
 
     @Test
     fun testActiveSessionPersistenceWiring() {
-        val appSource = getFile("src/main/kotlin/com/ujwal/focusgram/ui/FocusGramApp.kt").readText()
+        val appSource = getFile("src/main/kotlin/com/ujwal/focusgram/app/shell/FocusGramApp.kt").readText()
         assertTrue(
             "FocusGramApp must restore hasPassedSessionPicker from active session state",
             appSource.contains("initialSettings.activeSessionIsActive && initialSettings.activeSessionRemainingSeconds > 0")
@@ -653,7 +654,7 @@ class FocusFeaturesEnhancementsTest {
         val tempFile = File.createTempFile("reel_history_test", ".json")
         tempFile.deleteOnExit()
 
-        val history = com.ujwal.focusgram.feature.history.ReelHistory(tempFile)
+        val history = com.ujwal.focusgram.features.history.ReelHistory(tempFile)
         assertEquals(0, history.sessionCount.value)
 
         // Simulate watching 3 unique reels
@@ -666,7 +667,7 @@ class FocusFeaturesEnhancementsTest {
         assertEquals(3, savedCodes.size)
 
         // Simulate app restart / new ReelHistory instance restoring session
-        val restoredHistory = com.ujwal.focusgram.feature.history.ReelHistory(tempFile)
+        val restoredHistory = com.ujwal.focusgram.features.history.ReelHistory(tempFile)
         assertEquals(0, restoredHistory.sessionCount.value)
 
         restoredHistory.restoreSession(savedCodes, 3)
@@ -687,7 +688,7 @@ class FocusFeaturesEnhancementsTest {
 
     @Test
     fun testBottomNavBarSunsetColorsAndTransition() {
-        val navSource = getFile("src/main/kotlin/com/ujwal/focusgram/feature/navigation/NativeBottomNavBar.kt").readText()
+        val navSource = getFile("src/main/kotlin/com/ujwal/focusgram/app/navigation/NativeBottomNavBar.kt").readText()
         assertTrue(
             "NativeBottomNavBar must lerp golden colors to reddish-orange sunset colors as session progress increases",
             navSource.contains("sunsetStart = lerp(Color(0xFFFFE57F)") &&
@@ -699,7 +700,7 @@ class FocusFeaturesEnhancementsTest {
 
     @Test
     fun testCooldownGateOnlyShowsSkipOnDebugBuild() {
-        val cooldownSource = getFile("src/main/kotlin/com/ujwal/focusgram/feature/wellness/CooldownGateScreen.kt").readText()
+        val cooldownSource = getFile("src/main/kotlin/com/ujwal/focusgram/pages/cooldown_gate/CooldownGateScreen.kt").readText()
         assertTrue(
             "CooldownGateScreen must guard skip button with BuildConfig.DEBUG",
             cooldownSource.contains("if (com.ujwal.focusgram.BuildConfig.DEBUG)") &&
@@ -709,7 +710,7 @@ class FocusFeaturesEnhancementsTest {
 
     @Test
     fun testDebugMenuControllerAndSkipToggle() {
-        val debugSource = getFile("src/main/kotlin/com/ujwal/focusgram/feature/diagnostics/DebugMenuScreen.kt").readText()
+        val debugSource = getFile("src/main/kotlin/com/ujwal/focusgram/pages/debug_menu/DebugMenuScreen.kt").readText()
         assertTrue(
             "DebugMenuScreen must toggle between 'Skip Cooldowns & Daily Limits' and 'Don't Skip Cooldowns & Daily Limits'",
             debugSource.contains("Don't Skip Cooldowns & Daily Limits") &&
@@ -731,8 +732,8 @@ class FocusFeaturesEnhancementsTest {
 
     @Test
     fun testSessionTimerPausesOnAppBackgroundingToPreventReset() {
-        val appSource = getFile("src/main/kotlin/com/ujwal/focusgram/ui/FocusGramApp.kt").readText()
-        val mainActivitySource = getFile("src/main/kotlin/com/ujwal/focusgram/MainActivity.kt").readText()
+        val appSource = getFile("src/main/kotlin/com/ujwal/focusgram/app/shell/FocusGramApp.kt").readText()
+        val mainActivitySource = getFile("src/main/kotlin/com/ujwal/focusgram/app/MainActivity.kt").readText()
 
         assertTrue(
             "FocusGramApp must pause session on ON_STOP instead of destroying it",
@@ -746,7 +747,7 @@ class FocusFeaturesEnhancementsTest {
 
     @Test
     fun testReelsHistoryClearDialogOptions() {
-        val historyScreenSource = getFile("src/main/kotlin/com/ujwal/focusgram/feature/history/ReelsHistoryScreen.kt").readText()
+        val historyScreenSource = getFile("src/main/kotlin/com/ujwal/focusgram/pages/reels_history/ReelsHistoryScreen.kt").readText()
         assertTrue(
             "ReelsHistoryScreen must present clear options for Today, 3 Days, Last Week, This Month, and All History",
             historyScreenSource.contains("ClearOptionRow(\n                        label = \"Today\"") ||
@@ -776,7 +777,7 @@ class FocusFeaturesEnhancementsTest {
 
     @Test
     fun testScreenTimeScreenZeroDailyLimitHandling() {
-        val screenTimeSource = getFile("src/main/kotlin/com/ujwal/focusgram/feature/screentime/ScreenTimeScreen.kt").readText()
+        val screenTimeSource = getFile("src/main/kotlin/com/ujwal/focusgram/pages/screen_time/ScreenTimeScreen.kt").readText()
         assertTrue(
             "ScreenTimeScreen must display 'Daily Limit (Off)' when daily limit is 0",
             screenTimeSource.contains("if (dailyLimitMinutes > 0) \"Daily Limit (\${TimeFormatters.formatMinutes(dailyLimitMinutes)})\" else \"Daily Limit (Off)\"")
@@ -799,7 +800,7 @@ class FocusFeaturesEnhancementsTest {
 
     @Test
     fun testDisciplineMantraRepositoryAllWordCountPools() {
-        val repo = com.ujwal.focusgram.feature.wellness.DisciplineMantraRepository
+        val repo = com.ujwal.focusgram.features.wellness.DisciplineMantraRepository
 
         // 10 words
         assertTrue("Pool of 10-word mantras must contain at least 60 items", repo.mantras10.size >= 60)
@@ -859,7 +860,7 @@ class FocusFeaturesEnhancementsTest {
 
     @Test
     fun testSettingsAndScreenTimeThemeColorIntegrity() {
-        val settingsFile = getFile("src/main/kotlin/com/ujwal/focusgram/feature/settings/SettingsScreen.kt")
+        val settingsFile = getFile("src/main/kotlin/com/ujwal/focusgram/pages/settings/SettingsScreen.kt")
         val settingsSource = settingsFile.readText()
 
         // Verify stats card numbers adapt to light mode and don't hardcode Color.White
@@ -888,7 +889,7 @@ class FocusFeaturesEnhancementsTest {
             settingsSource.contains("Text(text = \"\$todayReelsWatched\", color = IOSTextPrimary")
         )
 
-        val screenTimeFile = getFile("src/main/kotlin/com/ujwal/focusgram/feature/screentime/ScreenTimeScreen.kt")
+        val screenTimeFile = getFile("src/main/kotlin/com/ujwal/focusgram/pages/screen_time/ScreenTimeScreen.kt")
         val screenTimeSource = screenTimeFile.readText()
 
         // Verify progress bar and proportion tracks use dynamic colors instead of hardcoded 0xFF2C2C2E

@@ -301,7 +301,8 @@
         }
     }
 
-    // Report false for document focus and hidden for visibility on stories to suppress auto-seen telemetry.
+    // A false focus signal suppresses focus based seen telemetry. Preserve visibility
+    // because Instagram pauses its story player when the document reports hidden.
     const originalHasFocus = document.hasFocus.bind(document);
     document.hasFocus = function () {
         const config = window.__FOCUSGRAM_GHOST_CONFIG__;
@@ -311,36 +312,6 @@
         }
         return originalHasFocus();
     };
-
-    try {
-        const originalVisibilityState = Object.getOwnPropertyDescriptor(Document.prototype, 'visibilityState');
-        Object.defineProperty(document, 'visibilityState', {
-            get: function () {
-                const config = window.__FOCUSGRAM_GHOST_CONFIG__;
-                const storyActive = config && config.enabled && (config.hideStorySeen !== undefined ? config.hideStorySeen : config.igStory);
-                if (storyActive && window.location.pathname.startsWith('/stories/')) {
-                    return 'hidden';
-                }
-                return originalVisibilityState && originalVisibilityState.get ?
-                    originalVisibilityState.get.call(document) : 'visible';
-            },
-            configurable: true
-        });
-
-        const originalHidden = Object.getOwnPropertyDescriptor(Document.prototype, 'hidden');
-        Object.defineProperty(document, 'hidden', {
-            get: function () {
-                const config = window.__FOCUSGRAM_GHOST_CONFIG__;
-                const storyActive = config && config.enabled && (config.hideStorySeen !== undefined ? config.hideStorySeen : config.igStory);
-                if (storyActive && window.location.pathname.startsWith('/stories/')) {
-                    return true;
-                }
-                return originalHidden && originalHidden.get ?
-                    originalHidden.get.call(document) : false;
-            },
-            configurable: true
-        });
-    } catch (_) {}
 
     // Sync updated privacy toggles from host and extension messages.
     function applyGhostSettings(source) {

@@ -60,7 +60,8 @@ class UserScriptManager(private val context: Context) {
                     storySearchEnabled: ${settings.storySearchEnabled},
                     customBioFontsEnabled: ${settings.customBioFontsEnabled},
                     followTrackerEnabled: ${settings.followTrackerEnabled},
-                    dmExtendedFileUploadEnabled: ${settings.dmExtendedFileUploadEnabled}
+                    dmExtendedFileUploadEnabled: ${settings.dmExtendedFileUploadEnabled},
+                    sanitizeLinks: ${settings.sanitizeLinks}
                 };
                 window.__FOCUSGRAM_GHOST_CONFIG__ = {
                     enabled: ${settings.ghostModeEnabled},
@@ -111,7 +112,8 @@ class UserScriptManager(private val context: Context) {
                     storySearchEnabled: ${settings.storySearchEnabled},
                     customBioFontsEnabled: ${settings.customBioFontsEnabled},
                     followTrackerEnabled: ${settings.followTrackerEnabled},
-                    dmExtendedFileUploadEnabled: ${settings.dmExtendedFileUploadEnabled}
+                    dmExtendedFileUploadEnabled: ${settings.dmExtendedFileUploadEnabled},
+                    sanitizeLinks: ${settings.sanitizeLinks}
                 };
                 if (window.__fgSetFilterConfig) {
                     window.__fgSetFilterConfig(filterUpdatePayload);

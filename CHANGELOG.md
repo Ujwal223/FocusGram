@@ -1,44 +1,26 @@
-## FocusGram 3.0.0
+## FocusGram 3.1.0
 
 ### What's new
 
-- NEW: AD BLOCKER!!
-- NEW: Custom App Icons.
-- NEW: Lock Specific Chats.
-- NEW: Block Reels Scrolling in DM Feed.
-- NEW: Block Video Autoplay.
-- NEW: Search Story Viewer List.
-- NEW: Custom Fonts in Bio. 
-- NEW: Floating bottom Navigation Bar.
-- NEW: Remove Stories Tray.
-- NEW: Improved Ghost Mode. 
-- NEW: Compelete UI Revamp.
-- NEW: Fingerprint Support
-- NEW: Live Notifications That shows session timer.
-- NEW: Reels Counter (Track how many and how long have you been watching Reels).
-- NEW: Reels History. 
-- NEW: Remove Notes Tray
-  and more....
-
+- Send many additional file types in DMs, including documents, spreadsheets, presentations, media, fonts, ebooks, code, and more.
+- Save documents and files shared in DMs.
+- Follow Insights: see who followed & unfollowed whom.
+- Updated GeckoView to version `162.0.20261204170453`.
 
 ### Bug fixes
 
-- Removed: Leveling System, Credits, Baitme etc. 
-- Removed: Top bar with Focusgram Logo.
-- Fixed: Message Notifications (Previously DM Notifications) didn't work AT All
-- Fixed: You couldn't send messages when in Ghost mode.
-- Fixed: Captions & Audio Banner were Cutted off.
-- Fixed: Blur state of the homepage and reels couldn't be changed once set.
-- Fixed: Story tray wasn't being hidden after enabling the option (feature didn't exist but its reference did in some descriptions)
-- Fixed: App felt Laggy
-- Fixed: A lot of other bugs & added few more to fix later.
+- Fixed missing haptic feedback on some devices.
+- Fixed stories failing to load or displaying a dark page on some devices.
+- Fixed tapping stories opening the file picker ([#25](https://github.com/Ujwal223/FocusGram/issues/25)).
+- Fixed the feed going blank when Hide Notes Tray was enabled ([#30](https://github.com/Ujwal223/FocusGram/issues/30)).
+- Fixed dropdown selection on Instagram's date-of-birth prompt ([#29](https://github.com/Ujwal223/FocusGram/issues/29)).
+- Fixed the account bottom-bar icon opening the Notifications tab ([#24](https://github.com/Ujwal223/FocusGram/issues/24)).
+- Fixed the app and device rendering in tablet mode ([#28](https://github.com/Ujwal223/FocusGram/issues/28)).
+- Sanitized sensitive log output and removed verbose, debug, and info logs from release APKs ([#27](https://github.com/Ujwal223/FocusGram/issues/27)).
+- Removed unnecessary preload operations and early network calls.
+- Smoothed animations and improved performance and stability.
 
 ### Uncloned Instagram Package Edition
 
-Looking to replace the official Instagram app directly on your phone? Download the uncloned edition (`com.instagram.android` package name) directly from our distribution channel:
-- 🔗 **Download Uncloned Edition (`com.instagram.android`):** [https://focusgram.blogspot.com/](https://focusgram.blogspot.com/)  [Note: this webpage contains ads]
-
-FEW CHANGES IN USER INTERACTION: 
-1. Long Press the Profile Icon to open Focusgram Settings (The app looks a LOT CLeaner)
-2. Double tap any icon on nav bar to refresh the page.
-If more Confusions, Don't hesitate to create an Issue.
+Download the uncloned edition (`com.instagram.android` package name) directly from our distribution channel:
+- **Download Uncloned Edition (`com.instagram.android`):** [https://focusgram.blogspot.com/](https://focusgram.blogspot.com/)  [Note: this webpage contains ads]

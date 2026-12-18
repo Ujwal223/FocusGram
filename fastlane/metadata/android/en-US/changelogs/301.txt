@@ -1,0 +1,6 @@
+FocusGram 3.1.0:
+- Send and save more DM file types (documents, media, fonts, ebooks, code, and more)
+- Follow Insights: see who followed or unfollowed.
+- Fixed haptics, stories failing to load or opening the file picker, blank feeds with Hide Notes Tray, birthday dropdowns, account bottom-bar navigation, and tablet rendering
+- Updated GeckoView to 162.0.20261204170453
+- Improved log privacy, startup performance, animations, and stability

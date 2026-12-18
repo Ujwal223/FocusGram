@@ -45,9 +45,12 @@
                 target = document.querySelector('a[href*="/reels"]') ||
                          document.querySelector('svg[aria-label="Reels"]')?.closest('a');
             } else if (path.includes('direct')) {
-                target = document.querySelector('a[href*="/direct"]') ||
-                         document.querySelector('svg[aria-label="Messages"]')?.closest('a') ||
-                         document.querySelector('svg[aria-label="Direct"]')?.closest('a');
+                var directUrl = new URL(path, window.location.origin);
+                var directPath = directUrl.pathname.toLowerCase();
+                window.location.assign(directPath === '/direct' || directPath === '/direct/' || directPath.startsWith('/direct/inbox')
+                    ? 'https://www.instagram.com/direct/inbox/'
+                    : directUrl.href);
+                return true;
             } else {
                 target = document.querySelector(`a[href="${path}"]`) ||
                          document.querySelector(`a[href="${path}/"]`);
@@ -70,35 +73,59 @@
         window.location.href = path;
     };
 
+    function isProfileHref(href) {
+        if (!href) return false;
+        if (/^https?:\/\//i.test(href) && !/^https?:\/\/(?:www\.)?instagram\.com\//i.test(href)) return false;
+        const clean = href.replace(/^https?:\/\/[^/]+/i, '').split('?')[0].split('#')[0].toLowerCase();
+        if (!clean || clean === '/') return false;
+        const blocked = ['/accounts', '/explore', '/reels', '/reel', '/direct', '/create', '/stories', '/notifications', '/activity', '/p'];
+        return !blocked.some(path => clean === path || clean.startsWith(path + '/'));
+    }
+
+    function findProfileNavLink() {
+        const selectors = [
+            'a[href*="/profile/"]',
+            '[data-focusgram-hidden-bottom-bar] a:has(img)',
+            '[data-fg-hide] a:has(img)',
+            'nav a:has(img)',
+            'div[role="navigation"] a:has(img)',
+            'a[role="link"]:has(img[alt*="profile" i])'
+        ];
+        for (const selector of selectors) {
+            for (const link of document.querySelectorAll(selector)) {
+                if (isProfileHref(link.getAttribute('href'))) return link;
+            }
+        }
+        for (const selector of ['[data-focusgram-hidden-bottom-bar] a[href^="/"]', '[data-fg-hide] a[href^="/"]', 'nav a[href^="/"]', 'div[role="navigation"] a[href^="/"]']) {
+            const links = document.querySelectorAll(selector);
+            for (let i = links.length - 1; i >= 0; i--) {
+                if (isProfileHref(links[i].getAttribute('href'))) return links[i];
+            }
+        }
+        return null;
+    }
+
     window.__focusgramOpenProfile = function () {
         try {
-            const profileLink = document.querySelector('a[href*="/profile/"]') ||
-                                document.querySelector('a[role="link"]:has(img[alt*="profile" i])') ||
-                                document.querySelector('a[role="link"]:has(img[alt*="\'s profile picture" i])') ||
-                                document.querySelector('nav a[href^="/"]:last-child') ||
-                                document.querySelector('div[role="navigation"] a[href^="/"]:last-child');
-
-            if (profileLink) {
-                const href = profileLink.getAttribute('href');
-                if (href && href !== '/accounts/edit/' && href !== '/accounts/edit') {
-                    profileLink.click();
+            const link = findProfileNavLink();
+            if (link) {
+                const href = link.getAttribute('href');
+                if (href && isProfileHref(href)) {
+                    window.location.assign(new URL(href, window.location.origin).href);
                     return true;
                 }
             }
-
             const username = window._sharedData?.config?.viewer?.username ||
                              window.__initialData?.data?.viewer?.username ||
                              window.__viewerUsername;
-
             if (username) {
-                window.__focusgramNavigate(`/${username}/`);
+                window.__focusgramNavigate('/' + encodeURIComponent(username) + '/');
                 return true;
             }
         } catch (e) {
             console.warn('[FocusGram] Profile lookup error:', e);
         }
-
-        window.__focusgramNavigate('/');
+        return false;
     };
 
     function updateStyles() {
@@ -301,13 +328,13 @@
             `;
         }
 
+
         if (config.hideNotesTray) {
             css += `
-                div.x1c4vz4f:has(div[role="presentation"][data-interactable] ul),
-                div.x1c4vz4f:has(ul),
-                div[role="presentation"][data-interactable]:has(ul),
-                div:has(> div > div > ul:has(li .xsnw5ke)),
-                div[data-fg-notes-tray="true"] {
+                html[data-fg-direct-inbox="true"] div.x1c4vz4f:has(.xsnw5ke),
+                html[data-fg-direct-inbox="true"] div[role="presentation"][data-interactable]:has(ul:has(li .xsnw5ke)),
+                html[data-fg-direct-inbox="true"] div:has(> div > div > ul:has(li .xsnw5ke)),
+                html[data-fg-direct-inbox="true"] div[data-fg-notes-tray="true"] {
                     display: none !important;
                     visibility: hidden !important;
                     height: 0 !important;
@@ -326,10 +353,7 @@
                 --fg-reel-scrubber-offset: 2px;
             }
 
-            [data-fg-reel-scroller],
-            div[style*="position: fixed"][style*="overflow-y: scroll"],
-            div[style*="position: fixed"][style*="overflow-y: auto"],
-            div[style*="position: fixed"][style*="overflow: scroll"] {
+            [data-fg-reel-scroller] {
                 bottom: 0px !important;
                 height: 100% !important;
                 max-height: none !important;
@@ -393,18 +417,96 @@
         styleEl.textContent = css;
     }
 
+    function isSafeNotesTrayCandidate(el) {
+        if (!el || el === document.body || el === document.documentElement) return false;
+        if (/^(MAIN|NAV|HEADER|ARTICLE|FORM)$/.test(el.tagName) || el.id === 'react-root') return false;
+        if (/^(main|grid|feed|tablist|banner|navigation|dialog|row|gridcell)$/.test(el.getAttribute('role') || '')) return false;
+        if (el.closest('[role="dialog"], [aria-modal="true"], article, form, [role="tablist"]')) return false;
+        if (el.querySelector('main, nav, header, [role="navigation"], [role="banner"], [role="dialog"], [aria-modal="true"], article, form, [role="textbox"], textarea, input, [role="tablist"], [role="tab"], a[href*="/direct/t/"], [role="row"], [role="grid"], div[role="button"] abbr, div[role="button"] time, div[role="listitem"] span[title]')) return false;
+        const rect = el.getBoundingClientRect();
+        return !rect || rect.height <= 260;
+    }
+
+    function likelyNotesList(el) {
+        if (!isSafeNotesTrayCandidate(el)) return false;
+        if (el.querySelector('.xsnw5ke, [data-testid*="note" i], [aria-label*="note" i]')) return true;
+        const items = el.querySelectorAll('li, [role="listitem"]');
+        for (const item of items) {
+            if (/^(?:your\s+note|leave\s+a\s+note|add\s+a\s+note|note\.\.\.)/i.test((item.textContent || '').trim())) return true;
+        }
+        return !!el.closest('div[role="presentation"][data-interactable]') && !!el.querySelector('img');
+    }
+
+    function resolveNotesTrayCandidate(seed) {
+        if (!seed) return null;
+        const presentation = seed.closest('div[role="presentation"][data-interactable]');
+        let container = presentation || seed.closest('ul, [role="list"]');
+        const maxClimb = presentation ? 2 : 3;
+        if (!container) container = seed.closest('li, [role="listitem"]');
+        if (!container || !isSafeNotesTrayCandidate(container)) return null;
+        let climbed = 0;
+        while (climbed < maxClimb && container.parentElement && isSafeNotesTrayCandidate(container.parentElement)) {
+            const parent = container.parentElement;
+            const siblingsAreNotes = Array.from(parent.children || []).every(child => {
+                if (child === container || child.contains(seed)) return true;
+                if (child.querySelector('a[href], img, input, textarea, [role="row"], [role="tab"], [role="tablist"], [role="textbox"], [role="progressbar"], article')) return false;
+                const rect = child.getBoundingClientRect();
+                return (!rect || rect.height <= 44) && (child.textContent || '').trim().length <= 20;
+            });
+            if (!siblingsAreNotes) break;
+            container = parent;
+            climbed++;
+        }
+        return container;
+    }
+
+    function syncNotesTrayVisibility(enabled) {
+        const path = (window.location.pathname || '').toLowerCase().replace(/\/+$/, '') || '/';
+        const isInboxLanding = path === '/direct' || path === '/direct/inbox';
+        const root = document.documentElement;
+        if (isInboxLanding) root.setAttribute('data-fg-direct-inbox', 'true');
+        else root.removeAttribute('data-fg-direct-inbox');
+        if (path === '/direct' || path === '/direct/inbox') root.setAttribute('data-fg-direct', 'true');
+        else root.removeAttribute('data-fg-direct');
+
+        const restore = () => document.querySelectorAll('[data-fg-notes-tray="true"]').forEach(el => {
+            let saved = [];
+            try { saved = JSON.parse(el.getAttribute('data-fg-notes-tray-style') || '[]'); } catch (_) {}
+            el.removeAttribute('data-fg-notes-tray');
+            el.removeAttribute('data-fg-notes-tray-style');
+            for (const [key, value, priority] of saved) {
+                if (value) el.style.setProperty(key, value, priority || '');
+                else el.style.removeProperty(key);
+            }
+        });
+        if (!enabled || !isInboxLanding) { restore(); return; }
+
+        const hidden = new Set();
+        const hideCandidate = seed => {
+            const target = resolveNotesTrayCandidate(seed);
+            if (!target || hidden.has(target)) return;
+            hidden.add(target);
+            if (target.getAttribute('data-fg-notes-tray') === 'true') return;
+            const saved = ['display', 'visibility', 'height', 'min-height', 'max-height', 'overflow', 'margin', 'padding']
+                .map(key => [key, target.style.getPropertyValue(key), target.style.getPropertyPriority(key)]);
+            target.setAttribute('data-fg-notes-tray-style', JSON.stringify(saved));
+            target.setAttribute('data-fg-notes-tray', 'true');
+            for (const [key, value] of Object.entries({display:'none', visibility:'hidden', height:'0px', minHeight:'0px', maxHeight:'0px', overflow:'hidden', margin:'0px', padding:'0px'})) {
+                target.style.setProperty(key.replace(/[A-Z]/g, m => '-' + m.toLowerCase()), value, 'important');
+            }
+        };
+        document.querySelectorAll('.xsnw5ke, [data-testid*="note" i], [aria-label*="note" i]').forEach(hideCandidate);
+        document.querySelectorAll('span, div, p').forEach(el => {
+            if (el.children.length) return;
+            const text = (el.textContent || '').trim();
+            if (text.length <= 24 && /^(?:your\s+note|leave\s+a\s+note|add\s+a\s+note|note\.\.\.)$/i.test(text)) hideCandidate(el);
+        });
+    }
+
     function scanDynamicDOM() {
         const config = window.__FOCUSGRAM_CONFIG__ || {};
         try {
-            if (config.hideNotesTray) {
-                const notesContainers = document.querySelectorAll('div.x1c4vz4f, div[role="presentation"][data-interactable]');
-                notesContainers.forEach(container => {
-                    if (container.querySelector('ul') || container.querySelector('.xsnw5ke')) {
-                        container.setAttribute('data-fg-notes-tray', 'true');
-                        container.style.setProperty('display', 'none', 'important');
-                    }
-                });
-            }
+            syncNotesTrayVisibility(!!config.hideNotesTray);
             if (config.noAds !== false) {
                 const SPONSORED_KW = ['sponsored', 'gesponsert', 'sponsorisé', 'sponsorise', 'publicidad', 'patrocinado', 'sponsorizzato', 'sponsrad', 'paid partnership', 'werbung', 'anuncio', 'werbeanzeige'];
                 const AD_CTA = ['shop now', 'install now', 'sign up', 'apply now', 'book now', 'order now', 'get offer'];
@@ -906,6 +1008,10 @@
             return;
         }
     }, true);
+
+    const syncNotesForRoute = () => syncNotesTrayVisibility(!!(window.__FOCUSGRAM_CONFIG__ || {}).hideNotesTray);
+    window.addEventListener('popstate', syncNotesForRoute);
+    window.addEventListener('focusgram:urlchange', syncNotesForRoute);
 
     window.__focusgramUpdateStyles = function () {
         updateStyles();

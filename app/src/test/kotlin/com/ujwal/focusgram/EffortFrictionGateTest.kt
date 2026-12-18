@@ -1,6 +1,6 @@
 package com.ujwal.focusgram
 
-import com.ujwal.focusgram.feature.wellness.DisciplineMantraRepository
+import com.ujwal.focusgram.features.wellness.DisciplineMantraRepository
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

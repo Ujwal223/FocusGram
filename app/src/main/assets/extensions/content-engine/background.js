@@ -275,7 +275,10 @@ const followListCache = new Map();
 if (typeof browser !== 'undefined' && browser.webRequest && browser.webRequest.onBeforeRequest &&
     typeof browser.webRequest.filterResponseData === 'function') {
     browser.webRequest.onBeforeRequest.addListener((details) => {
-        if (cachedSettings.followTrackerEnabled === false) return;
+        if (cachedSettings.followTrackerEnabled === false) {
+            console.debug('[FocusGram Follow Insights] background capture skipped: feature disabled');
+            return;
+        }
         const docUrl = (details.documentUrl || details.originUrl || '').toLowerCase();
         if (/\/(?:accounts\/login|accounts\/signup|two_factor|challenge)/.test(docUrl)) return;
         const url = details.url || '';
@@ -285,6 +288,9 @@ if (typeof browser !== 'undefined' && browser.webRequest && browser.webRequest.o
 
         const targetIgId = match[1];
         const listType = match[2].toLowerCase();
+        const pageMatch = docUrl.match(/^https?:\/\/(?:www\.)?instagram\.com\/([a-z0-9._]{1,30})\/(followers|following)(?:[/?#]|$)/i);
+        const pageUsername = pageMatch && pageMatch[2].toLowerCase() === listType ? pageMatch[1] : '';
+        console.debug('[FocusGram Follow Insights] background observed list request', { listType });
         const isFirstPage = !/[?&]max_id=[^&]+/i.test(url);
         const cacheKey = `${targetIgId}_${listType}`;
         try {
@@ -309,20 +315,26 @@ if (typeof browser !== 'undefined' && browser.webRequest && browser.webRequest.o
                     const existing = isFirstPage ? null : followListCache.get(cacheKey);
                     const userMap = new Map((existing ? existing.users : []).map((u) => [u.userId, u]));
                     users.forEach((u) => userMap.set(u.userId, u));
-                    const hasMore = (json.next_max_id != null && String(json.next_max_id).length > 0) || json.has_more === true;
+                    const hasMore = (json.next_max_id != null && String(json.next_max_id).length > 0) || json.has_more === true || json.more_available === true;
                     followListCache.set(cacheKey, {
                         targetIgId, listType, users: Array.from(userMap.values()), hasMore,
                         isFirstPage, hasFirstPage: !!(isFirstPage || (existing && existing.hasFirstPage)),
                         capturedAt: Date.now()
                     });
                     while (followListCache.size > 5) followListCache.delete(followListCache.keys().next().value);
-                    broadcastToTabs({ action: 'followListCaptured', targetIgId, listType, users, hasMore, isFirstPage });
+                    console.debug('[FocusGram Follow Insights] background parsed list page', { listType, userCount: users.length, hasMore, isFirstPage });
+                    if (pageUsername) {
+                        const sent = sendToNative({ action: 'followListBatch', pageUsername, targetIgId, listType, users, hasMore, isFirstPage });
+                        console.debug(sent ? '[FocusGram Follow Insights] page sent through native port' : '[FocusGram Follow Insights] page queued for native port', { listType, userCount: users.length, hasMore, isFirstPage });
+                    } else {
+                        console.debug('[FocusGram Follow Insights] Android forwarding skipped: document is not the matching profile list route', { listType });
+                    }
                 } catch (error) {
-                    console.warn('[FocusGram] Could not parse Follow Insights page:', error);
+                    console.warn('[FocusGram Follow Insights] background response parse failed', error && error.name || 'error');
                 }
             };
         } catch (error) {
-            console.warn('[FocusGram] Could not observe Follow Insights response:', error);
+            console.warn('[FocusGram Follow Insights] response observer setup failed', error && error.name || 'error');
         }
     }, { urls: ["*://*.instagram.com/api/v1/friendships/*/followers*", "*://*.instagram.com/api/v1/friendships/*/following*"] }, ["blocking"]);
 }
@@ -331,12 +343,12 @@ let nativePort = null;
 const pendingNativeMessages = [];
 
 function sendToNative(msg) {
-    if (!msg) return;
+    if (!msg) return false;
     if (nativePort) {
         try {
             nativePort.postMessage(msg);
             console.log('[FocusGram Background] Forwarded action to native host:', msg.action || msg.type || 'unknown');
-            return;
+            return true;
         } catch (e) {
             console.warn('[FocusGram Background] postMessage failed, queueing message:', e);
             nativePort = null;
@@ -345,6 +357,7 @@ function sendToNative(msg) {
     pendingNativeMessages.push(msg);
     if (pendingNativeMessages.length > 50) pendingNativeMessages.shift();
     connectNativePort();
+    return false;
 }
 
 let isConnectingPort = false;
@@ -384,6 +397,9 @@ function connectNativePort() {
                 if (msg.action === 'hydrateFollowAvatars' && Array.isArray(msg.items)) {
                     hydrateFollowAvatars(msg.targetKey || '', msg.checkedAt || 0, msg.items);
                     return;
+                }
+                if (msg.action === 'followTrackerReset' || msg.action === 'followTrackerReload') {
+                    followListCache.clear();
                 }
                 if (msg.revealMode) {
                     cachedSettings.unblurMode = msg.revealMode;
