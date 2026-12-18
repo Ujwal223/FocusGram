@@ -596,4 +596,41 @@ class FeatureEnhancementsAndFixesTest {
         assertTrue("Update checker fallback version must match app version",
             updateCheckerFile.contains("\"3.1.0\""))
     }
+
+    @Test
+    fun testFollowInsightsDoneNavigationAndGroupedLists() {
+        val shellFile = getFile("src/main/kotlin/com/ujwal/focusgram/app/shell/FocusGramApp.kt").readText()
+        assertTrue("Saving a follow scan must return to the Follow Insights screen",
+            shellFile.contains("activeFollowDiffResult = null") &&
+                shellFile.contains("destination = AppDestination.FOLLOW_INSIGHTS"))
+
+        val screenFile = getFile("src/main/kotlin/com/ujwal/focusgram/pages/follow_insights/FollowInsightsScreen.kt").readText()
+        assertTrue("Following and Followers must be grouped by username",
+            screenFile.contains("targets.groupBy") &&
+                screenFile.contains("items(targetGroups"))
+        assertTrue("Grouped account cards must show separate list controls",
+            screenFile.contains("Check \${groupedType.displayLabel}") &&
+                screenFile.contains("pendingDeleteTargets = groupTargets"))
+        assertTrue("A grouped account must load every available saved report from its tracked lists",
+            screenFile.contains(".filter { it.lastCheckedAt > 0L }") &&
+                screenFile.contains("mapNotNull { repository.getSavedReport(it.targetKey) }") &&
+                screenFile.contains("onOpenReports(reports)"))
+        assertTrue("If only one saved report exists, the available report must still open",
+            screenFile.contains("if (reports.size == 1)") &&
+                screenFile.contains("onOpenReport(reports.single())"))
+        assertTrue("Grouped cards must offer one combined report action",
+            screenFile.contains("See Following & Followers Reports") &&
+                screenFile.contains("onOpenReports: (List<FollowDiffResult>) -> Unit"))
+
+        val reportSheetFile = getFile("src/main/kotlin/com/ujwal/focusgram/features/followtracker/FollowDiffResultsSheet.kt").readText()
+        assertTrue("Combined reports must retain separate list semantics and allow switching between them",
+            reportSheetFile.contains("results: List<FollowDiffResult>") &&
+                reportSheetFile.contains("selectedReportIndex") &&
+                reportSheetFile.contains("report.listType.displayLabel") &&
+                    reportSheetFile.contains("if (orderedResults.size > 1)") &&
+                reportSheetFile.contains("FollowDiffResultsSheet(\n        results = listOf(result)"))
+        assertTrue("The app shell must display all grouped reports in the combined report sheet",
+            shellFile.contains("activeCombinedFollowDiffResults = reports") &&
+                shellFile.contains("results = activeCombinedFollowDiffResults"))
+    }
 }

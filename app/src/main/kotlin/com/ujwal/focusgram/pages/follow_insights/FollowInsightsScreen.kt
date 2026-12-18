@@ -101,6 +101,7 @@ fun FollowInsightsScreen(
     onBack: () -> Unit,
     onOpenFollowList: (username: String, listType: FollowListType) -> Unit,
     onOpenReport: (FollowDiffResult) -> Unit,
+    onOpenReports: (List<FollowDiffResult>) -> Unit = {},
     onWatchAdWithReward: ((suspend () -> Unit) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -111,11 +112,19 @@ fun FollowInsightsScreen(
     val isDark = isSystemInDarkTheme()
 
     val targets by repository.observeTargets().collectAsState(initial = emptyList())
+    val targetGroups = remember(targets) {
+        targets.groupBy { it.username.trim().lowercase().removePrefix("@") }
+            .map { (username, groupTargets) ->
+                username to groupTargets.sortedBy { target ->
+                    FollowListType.fromRaw(target.listType)?.ordinal ?: 0
+                }
+            }
+    }
     var usernameInput by remember { mutableStateOf("") }
     var selectedType by remember { mutableStateOf(FollowListType.FOLLOWERS) }
     var inputError by remember { mutableStateOf<String?>(null) }
 
-    var pendingDeleteTarget by remember { mutableStateOf<TrackedFollowTargetEntity?>(null) }
+    var pendingDeleteTargets by remember { mutableStateOf<List<TrackedFollowTargetEntity>?>(null) }
 
     val submitAdd: () -> Unit = {
         val clean = FollowTrackerRepository.sanitizeUsername(usernameInput)
@@ -331,7 +340,7 @@ fun FollowInsightsScreen(
             }
 
             item {
-                IOSSectionTitle(title = "TRACKED LISTS (${targets.size})")
+                IOSSectionTitle(title = "TRACKED LISTS (${targetGroups.size})")
             }
 
             if (targets.isEmpty()) {
@@ -353,8 +362,8 @@ fun FollowInsightsScreen(
                     }
                 }
             } else {
-                items(targets, key = { it.targetKey }) { target ->
-                    val listType = FollowListType.fromRaw(target.listType) ?: FollowListType.FOLLOWERS
+                items(targetGroups, key = { it.first }) { (username, groupTargets) ->
+                    val target = groupTargets.first()
                     Spacer(modifier = Modifier.height(8.dp))
                     IOSGroupedCard {
                         Column(
@@ -377,18 +386,25 @@ fun FollowInsightsScreen(
                                             overflow = TextOverflow.Ellipsis
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
-                                        Box(
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(6.dp))
-                                                .background(InstagramBlue.copy(alpha = 0.14f))
-                                                .padding(horizontal = 7.dp, vertical = 2.dp)
-                                        ) {
-                                            Text(
-                                                text = listType.displayLabel,
-                                                color = InstagramBlue,
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.SemiBold
-                                            )
+                                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            groupTargets.forEach { groupedTarget ->
+                                                val groupedType = FollowListType.fromRaw(groupedTarget.listType)
+                                                if (groupedType != null) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .clip(RoundedCornerShape(6.dp))
+                                                            .background(InstagramBlue.copy(alpha = 0.14f))
+                                                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                                                    ) {
+                                                        Text(
+                                                            text = groupedType.displayLabel,
+                                                            color = InstagramBlue,
+                                                            fontSize = 11.sp,
+                                                            fontWeight = FontWeight.SemiBold
+                                                        )
+                                                    }
+                                                }
+                                            }
                                         }
                                     }
                                     Spacer(modifier = Modifier.height(4.dp))
@@ -430,7 +446,7 @@ fun FollowInsightsScreen(
                                     }
                                 }
 
-                                IconButton(onClick = { pendingDeleteTarget = target }) {
+                                IconButton(onClick = { pendingDeleteTargets = groupTargets }) {
                                     Icon(
                                         imageVector = Icons.Default.Delete,
                                         contentDescription = "Remove tracked target",
@@ -446,54 +462,54 @@ fun FollowInsightsScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Button(
-                                    onClick = { onOpenFollowList(target.username, listType) },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(38.dp),
-                                    shape = RoundedCornerShape(10.dp),
-                                    contentPadding = PaddingValues(horizontal = 12.dp),
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = InstagramBlue,
-                                        contentColor = Color.White
-                                    )
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Check Now", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                                }
-
-                                if (target.lastCheckedAt > 0L) {
-                                    OutlinedButton(
-                                        onClick = {
-                                            scope.launch {
-                                                repository.getSavedReport(target.targetKey)?.let(onOpenReport)
+                                groupTargets.forEach { groupedTarget ->
+                                    val groupedType = FollowListType.fromRaw(groupedTarget.listType)
+                                    if (groupedType != null) {
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Button(
+                                                onClick = { onOpenFollowList(groupedTarget.username, groupedType) },
+                                                modifier = Modifier.fillMaxWidth().height(38.dp),
+                                                shape = RoundedCornerShape(10.dp),
+                                                contentPadding = PaddingValues(horizontal = 8.dp),
+                                                colors = ButtonDefaults.buttonColors(
+                                                    containerColor = InstagramBlue,
+                                                    contentColor = Color.White
+                                                )
+                                            ) {
+                                                Text("Check ${groupedType.displayLabel}", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                                             }
-                                        },
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(38.dp),
-                                        shape = RoundedCornerShape(10.dp),
-                                        contentPadding = PaddingValues(horizontal = 12.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Assessment,
-                                            contentDescription = null,
-                                            tint = IOSTextPrimary,
-                                            modifier = Modifier.size(15.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(
-                                            text = "Last Report",
-                                            color = IOSTextPrimary,
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Medium
-                                        )
+                                        }
                                     }
+                                }
+                            }
+
+                            if (groupTargets.any { it.lastCheckedAt > 0L }) {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                OutlinedButton(
+                                    onClick = {
+                                        scope.launch {
+                                            val reports = groupTargets
+                                                .filter { it.lastCheckedAt > 0L }
+                                                .mapNotNull { repository.getSavedReport(it.targetKey) }
+                                            if (reports.size == 1) {
+                                                onOpenReport(reports.single())
+                                            } else if (reports.size > 1) {
+                                                onOpenReports(reports)
+                                            }
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth().height(38.dp),
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 8.dp)
+                                ) {
+                                    Text(
+                                        text = if (groupTargets.count { it.lastCheckedAt > 0L } > 1) "See Following & Followers Reports" else "See Report",
+                                        color = IOSTextPrimary,
+                                        fontSize = 11.sp
+                                    )
                                 }
                             }
                         }
@@ -503,20 +519,21 @@ fun FollowInsightsScreen(
         }
     }
 
-    pendingDeleteTarget?.let { target ->
+    pendingDeleteTargets?.let { targetsToDelete ->
+        val firstTarget = targetsToDelete.first()
         AlertDialog(
-            onDismissRequest = { pendingDeleteTarget = null },
+            onDismissRequest = { pendingDeleteTargets = null },
             containerColor = if (isDark) Color(0xFF1C1C1E) else PureWhite,
             title = {
                 Text(
-                    text = "Stop Tracking @${target.username}?",
+                    text = "Stop Tracking @${firstTarget.username}?",
                     color = if (isDark) PureWhite else PureBlack,
                     fontWeight = FontWeight.Bold
                 )
             },
             text = {
                 Text(
-                    text = "This removes the saved ${target.listType} snapshot and diff history for @${target.username} from this device.",
+                    text = "This removes all saved Follower/Following snapshots and diff history for @${firstTarget.username} from this device.",
                     color = IOSTextSecondary,
                     fontSize = 13.sp
                 )
@@ -524,9 +541,11 @@ fun FollowInsightsScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        val toDelete = target.targetKey
-                        pendingDeleteTarget = null
-                        scope.launch { repository.removeTarget(toDelete) }
+                        val toDelete = targetsToDelete.map { it.targetKey }
+                        pendingDeleteTargets = null
+                        scope.launch {
+                            toDelete.forEach { repository.removeTarget(it) }
+                        }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = AlertRed, contentColor = Color.White)
                 ) {
@@ -534,7 +553,7 @@ fun FollowInsightsScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { pendingDeleteTarget = null }) {
+                TextButton(onClick = { pendingDeleteTargets = null }) {
                     Text("Cancel", color = IOSTextSecondary)
                 }
             }

@@ -74,6 +74,28 @@ fun FollowDiffResultsSheet(
     onDismiss: () -> Unit,
     onOpenUserProfile: (String) -> Unit
 ) {
+    FollowDiffResultsSheet(
+        results = listOf(result),
+        onDismiss = onDismiss,
+        onOpenUserProfile = onOpenUserProfile
+    )
+}
+
+@Composable
+fun FollowDiffResultsSheet(
+    results: List<FollowDiffResult>,
+    onDismiss: () -> Unit,
+    onOpenUserProfile: (String) -> Unit
+) {
+    val orderedResults = remember(results) {
+        results.sortedBy { if (it.listType == FollowListType.FOLLOWING) 0 else 1 }
+    }
+    if (orderedResults.isEmpty()) return
+    val selectionKey = orderedResults.joinToString("|") { "${it.targetKey}:${it.checkedAt}" }
+    var selectedReportIndex by remember(selectionKey) { mutableIntStateOf(0) }
+    val result = orderedResults.getOrNull(selectedReportIndex.coerceIn(0, orderedResults.lastIndex))
+        ?: return
+
     val isDark = isSystemInDarkTheme()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val sheetBg = if (isDark) Color(0xFF121214) else PureWhite
@@ -132,6 +154,44 @@ fun FollowDiffResultsSheet(
                         color = secondaryText,
                         fontSize = 12.sp
                     )
+                }
+            }
+
+            if (orderedResults.size > 1) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (isDark) DarkCard else Color(0xFFF2F2F7))
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    orderedResults.forEachIndexed { index, report ->
+                        val selected = selectedReportIndex == index
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(
+                                    if (selected) {
+                                        if (isDark) DarkCardElevated else PureWhite
+                                    } else Color.Transparent
+                                )
+                                .clickable { selectedReportIndex = index }
+                                .padding(horizontal = 8.dp, vertical = 9.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "${report.listType.displayLabel} · ${report.currentTotal}",
+                                color = if (selected) primaryText else secondaryText,
+                                fontSize = 12.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                 }
             }
 

@@ -213,6 +213,8 @@ fun FocusGramApp() {
     var activeFollowScan by remember { mutableStateOf<ActiveFollowScanState?>(null) }
     var pendingIncompleteScanConfirm by remember { mutableStateOf<ActiveFollowScanState?>(null) }
     var activeFollowDiffResult by remember { mutableStateOf<FollowDiffResult?>(null) }
+    var activeCombinedFollowDiffResults by remember { mutableStateOf<List<FollowDiffResult>>(emptyList()) }
+    var destination by rememberSaveable { mutableStateOf(AppDestination.MAIN_WEBVIEW) }
     val trackedTargetForRoute = trackedFollowTargets.firstOrNull { it.targetKey == parsedFollowRoute?.targetKey }
 
     val finalizeFollowScan: (ActiveFollowScanState) -> Unit = { scan ->
@@ -227,6 +229,7 @@ fun FocusGramApp() {
             activeFollowDiffResult = result
             val changedUsers = result.removedUsers + result.addedUsers + result.renamedUsers
             if (changedUsers.isNotEmpty()) extensionManager.hydrateFollowAvatars(result.targetKey, result.checkedAt, changedUsers)
+            destination = AppDestination.FOLLOW_INSIGHTS
         }
     }
 
@@ -244,7 +247,6 @@ fun FocusGramApp() {
         }
     }
     var isAppInForeground by remember { mutableStateOf(true) }
-    var destination by rememberSaveable { mutableStateOf(AppDestination.MAIN_WEBVIEW) }
     var guideStep by rememberSaveable { mutableStateOf(com.ujwal.focusgram.feature.guide.GestureGuideStep.IDLE) }
     val isViewingReels = destination == AppDestination.MAIN_WEBVIEW && currentUrl.lowercase().contains("/reel")
     val hasPin = remember { encryptedStorage.hasPin() }
@@ -1112,6 +1114,11 @@ fun FocusGramApp() {
                 if (updated != null && activeFollowDiffResult?.targetKey == targetKey && activeFollowDiffResult?.checkedAt == checkedAt) {
                     activeFollowDiffResult = updated
                 }
+                if (updated != null) {
+                    activeCombinedFollowDiffResults = activeCombinedFollowDiffResults.map { report ->
+                        if (report.targetKey == targetKey && report.checkedAt == checkedAt) updated else report
+                    }
+                }
             }
         }
     }
@@ -1732,6 +1739,17 @@ fun FocusGramApp() {
                     }
                 )
             }
+            if (activeCombinedFollowDiffResults.isNotEmpty()) {
+                FollowDiffResultsSheet(
+                    results = activeCombinedFollowDiffResults,
+                    onDismiss = { activeCombinedFollowDiffResults = emptyList() },
+                    onOpenUserProfile = { username ->
+                        activeCombinedFollowDiffResults = emptyList()
+                        destination = AppDestination.MAIN_WEBVIEW
+                        sessionManager.navigateTo("https://www.instagram.com/${username.removePrefix("@").trim()}/")
+                    }
+                )
+            }
 
             // Font transformation bar anchored above the soft keyboard on profile editing inputs.
             if (settings.customBioFontsEnabled && isBioFocused && !isGateActive && destination == AppDestination.MAIN_WEBVIEW) {
@@ -1890,6 +1908,16 @@ fun FocusGramApp() {
                                     activeFollowDiffResult = report
                                     val changed = report.removedUsers + report.addedUsers + report.renamedUsers
                                     if (changed.isNotEmpty()) extensionManager.hydrateFollowAvatars(report.targetKey, report.checkedAt, changed)
+                                },
+                                onOpenReports = { reports ->
+                                    activeFollowDiffResult = null
+                                    activeCombinedFollowDiffResults = reports
+                                    reports.forEach { report ->
+                                        val changed = report.removedUsers + report.addedUsers + report.renamedUsers
+                                        if (changed.isNotEmpty()) {
+                                            extensionManager.hydrateFollowAvatars(report.targetKey, report.checkedAt, changed)
+                                        }
+                                    }
                                 },
                                 onWatchAdWithReward = { action ->
                                     adRewardAction = action
