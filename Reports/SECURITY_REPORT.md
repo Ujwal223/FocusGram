@@ -4,7 +4,7 @@
 #### **Document ID:** FG-SEC-2026-RELEASE-DELTA-301
 #### **Package Identifier:** `com.ujwal.focusgram` (Standard Edition) / `com.instagram.android` (Uncloned Edition)
 #### **Target Version:** `3.1.0` (versionCode `301`)
-#### **Target Commit:** `will update once finalized`
+#### **Target Commit:** `bb57a7a0a13a2f43f248aec0ec70e68750d69d02`
 #### **Target Codebase:** Native Kotlin and Jetpack Compose host with Mozilla GeckoView Omni and embedded JavaScript WebExtensions
 #### **Target Engine Version:** Mozilla GeckoView Omni `162.0.20261204170453`
 #### **Tooling Environment:** Android Gradle Plugin `8.8.2`, Kotlin `2.0.21`, JDK 21
