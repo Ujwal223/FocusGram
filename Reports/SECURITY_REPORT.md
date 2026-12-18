@@ -20,7 +20,7 @@
 
 FocusGram is an Android client engineered for digital wellness and intentional media consumption. The application embeds Mozilla GeckoView Omni `162.0.20261204170453`, the FocusGram Content Engine, and client-side user scripts. The 3.1.0 release adds grouped Follow Insights reporting and updates the browser engine. This report updates the earlier source-review baseline; it does not claim that every earlier finding was independently re-tested against this release or that the app has been certified against MASVS.
 
-The release delta review targeted commit `73999b96a2ba796577987584c1c340fe85d1bd73`. Source inspection focused on Follow Insights collection, local persistence, avatar hydration, settings propagation, the GeckoView version change, and release-build dependency handling. Runtime attack testing, a full dependency-advisory review, signed release artifact verification, and device-level validation were not performed as part of this update.
+The release delta review targeted commit `bb57a7a0a13a2f43f248aec0ec70e68750d69d02`. Source inspection focused on Follow Insights collection, local persistence, avatar hydration, settings propagation, the GeckoView version change, and release-build dependency handling. Runtime attack testing, a full dependency-advisory review, signed release artifact verification, and device-level validation were not performed as part of this update.
 
 ### 1.1 Summary of Findings and Verification Status
 
@@ -531,7 +531,7 @@ The earlier baseline review documented these residual risks and boundary assumpt
 
 ### 4.10 Version 3.1.0 Release Delta Observations
 
-These observations are based on source inspection of commit `73999b96a2ba796577987584c1c340fe85d1bd73`. They are not represented as independently penetration-tested vulnerabilities.
+These observations are based on source inspection of commit `bb57a7a0a13a2f43f248aec0ec70e68750d69d02`. They are not represented as independently penetration-tested vulnerabilities.
 
 #### FG-REL-01 — Follow Insights stores social-graph metadata in the local Room database
 * **Classification:** Privacy / local-data hardening risk; no CVSS score assigned because this review did not establish an exploitable remote vulnerability.
@@ -617,7 +617,7 @@ No device-level dynamic test, network capture, current GeckoView advisory/CVE re
 
 ## 7. Attestation and Final Audit Conclusion
 
-This document records a maintainer-directed, AI-assisted source review of the 3.1.0 release delta at commit `73999b96a2ba796577987584c1c340fe85d1bd73`, plus passing unit-test and Lint tasks. It is not an independent security audit, penetration-test report, signed-artifact attestation, or claim of current OWASP MASVS compliance.
+This document records a maintainer-directed, AI-assisted source review of the 3.1.0 release delta at commit `bb57a7a0a13a2f43f248aec0ec70e68750d69d02`, plus passing unit-test and Lint tasks. It is not an independent security audit, penetration-test report, signed-artifact attestation, or claim of current OWASP MASVS compliance.
 
 The reviewed delta makes Follow Insights an on-device feature, but its saved social-graph metadata is stored in the app-private Room database without database-level encryption; avatar hydration makes direct credential-free requests to Instagram CDNs. The extension's feature-enable defaults require cold-start validation. Separately, the minified release task mutates GeckoView archives in the shared Gradle cache, and the 3.1.0 GeckoView advisory status has not been assessed. The previous report's absolute statement of zero DOM queries on authentication pages was also incorrect; reviewed guards check for auth-control element presence but do not read those controls' values.
 
