@@ -61,11 +61,25 @@ fun GeckoViewContainer(
     }
 
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    var geckoViewRef by remember { mutableStateOf<GeckoView?>(null) }
 
-    DisposableEffect(lifecycleOwner, sessionManager) {
+    DisposableEffect(lifecycleOwner, sessionManager, isVisible) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             when (event) {
                 androidx.lifecycle.Lifecycle.Event.ON_STOP -> sessionManager.onPause()
+                androidx.lifecycle.Lifecycle.Event.ON_START,
+                androidx.lifecycle.Lifecycle.Event.ON_RESUME -> {
+                    if (isVisible) {
+                        sessionManager.onResume()
+                        geckoViewRef?.let { view ->
+                            if (view.session != sessionManager.session) {
+                                view.setSession(sessionManager.session)
+                            }
+                            view.requestLayout()
+                            view.invalidate()
+                        }
+                    }
+                }
                 else -> Unit
             }
         }
@@ -92,18 +106,23 @@ fun GeckoViewContainer(
                     )
                     coverUntilFirstPaint(android.graphics.Color.BLACK)
                     setSession(sessionManager.session)
+                    geckoViewRef = this
                 }
             },
             update = { geckoView ->
+                geckoViewRef = geckoView
                 sessionManager.attachActivity(geckoView.context.findActivity())
                 if (geckoView.session != sessionManager.session) {
                     geckoView.setSession(sessionManager.session)
                 }
+                val wasVisible = geckoView.visibility == android.view.View.VISIBLE
                 geckoView.visibility = if (isVisible) android.view.View.VISIBLE else android.view.View.INVISIBLE
+                if (isVisible && !wasVisible) {
+                    sessionManager.onResume()
+                    geckoView.requestLayout()
+                    geckoView.invalidate()
+                }
             },
-            onRelease = { geckoView ->
-                geckoView.releaseSession()
-            }
         )
 
         AnimatedVisibility(

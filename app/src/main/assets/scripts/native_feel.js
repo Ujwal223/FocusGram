@@ -30,6 +30,7 @@
     try {
         function sanitizeUrlsInText(raw) {
             if (!raw || typeof raw !== 'string') return raw;
+            if (window.__FOCUSGRAM_CONFIG__ && window.__FOCUSGRAM_CONFIG__.sanitizeLinks === false) return raw;
             try {
                 return raw.replace(/https?:\/\/[^\s"'<>]+/gi, function (match) {
                     try {
@@ -223,7 +224,9 @@
                     if (typeof originalWriteText !== 'function') return false;
                     const bridgedWriteText = function (text) {
                         try { dispatchCopyEvent(text); } catch (_) {}
-                        return originalWriteText.apply(this, arguments);
+                        // Native FocusGram writes the sanitized text. Do not let the page
+                        // overwrite it with Instagram's original tracking URL afterward.
+                        return Promise.resolve();
                     };
                     try {
                         Object.defineProperty(target, 'writeText', {
@@ -261,6 +264,7 @@
                             }
                             if (text) dispatchCopyEvent(text);
                         } catch (_) {}
+                        return true;
                     }
                     return origExec.apply(this, arguments);
                 };
@@ -1015,9 +1019,91 @@
             };
         }
 
+        function findDmTextboxEl() {
+            const fields = document.querySelectorAll('main [role="textbox"], main [contenteditable="true"], main textarea, [role="textbox"], [contenteditable="true"], textarea');
+            for (let i = 0; i < fields.length; i++) {
+                const f = fields[i];
+                if (!f || f.closest('[role="dialog"], [aria-modal="true"]')) continue;
+                const r = f.getBoundingClientRect();
+                if (r.width >= 40 && r.height >= 12) return f;
+            }
+            return null;
+        }
+
+        function snapshotNativeDmUi() {
+            const main = document.querySelector('main, [role="main"]') || document.body;
+            const composerInfo = findNativeDmComposer();
+            const composer = composerInfo ? composerInfo.composer : null;
+            return {
+                rows: main ? main.querySelectorAll('[role="row"], [role="listitem"]').length : 0,
+                indicators: main ? main.querySelectorAll('img, video, audio, [role="progressbar"], [aria-label*="Remove" i], [aria-label*="Send" i]').length : 0,
+                composerLen: composer ? composer.innerHTML.length : 0
+            };
+        }
+
+        function hasNativeDmUiChanged(before) {
+            if (!before) return false;
+            const after = snapshotNativeDmUi();
+            return after.rows !== before.rows ||
+                after.indicators !== before.indicators ||
+                Math.abs(after.composerLen - before.composerLen) > 20;
+        }
+
+        function tryNativePasteAndInputFallback(dt, specDt, baseline) {
+            const textbox = findDmTextboxEl();
+            if (textbox) {
+                try {
+                    let pasteEvt;
+                    try {
+                        pasteEvt = new ClipboardEvent('paste', {
+                            bubbles: true,
+                            cancelable: true,
+                            composed: true,
+                            clipboardData: dt
+                        });
+                    } catch (_) {
+                        pasteEvt = document.createEvent('Event');
+                        pasteEvt.initEvent('paste', true, true);
+                    }
+                    if (!pasteEvt.clipboardData || !pasteEvt.clipboardData.files || pasteEvt.clipboardData.files.length === 0) {
+                        try { Object.defineProperty(pasteEvt, 'clipboardData', { value: specDt, configurable: true }); } catch (_) {}
+                    }
+                    textbox.dispatchEvent(pasteEvt);
+                } catch (_) {}
+            }
+
+            setTimeout(function () {
+                if (hasNativeDmUiChanged(baseline)) return;
+                const igInput = document.querySelector('main input[type="file"]:not(#fg-dm-hidden-file-input), form input[type="file"]:not(#fg-dm-hidden-file-input), input[type="file"]:not(#fg-dm-hidden-file-input)');
+                if (igInput && dt && dt.files && dt.files.length > 0) {
+                    const origAccept = igInput.getAttribute('accept');
+                    try {
+                        igInput.setAttribute('accept', '*/*');
+                        igInput.dataset.fgBypassNativeIntercept = '1';
+                        igInput.files = dt.files;
+                        igInput.dispatchEvent(new Event('input', { bubbles: true }));
+                        igInput.dispatchEvent(new Event('change', { bubbles: true }));
+                    } catch (_) {}
+                    setTimeout(function () {
+                        try { delete igInput.dataset.fgBypassNativeIntercept; } catch (_) {}
+                        try {
+                            if (origAccept) igInput.setAttribute('accept', origAccept);
+                            else igInput.removeAttribute('accept');
+                        } catch (_) {}
+                    }, 350);
+                }
+                setTimeout(function () {
+                    if (!hasNativeDmUiChanged(baseline)) {
+                        dispatchNativeDmDomDrop(dt, findDmDropTarget());
+                    }
+                }, 220);
+            }, 220);
+        }
+
         function dispatchDmDropFiles(fileList) {
             if (!fileList || !fileList.length) return;
             const fileArray = Array.from(fileList);
+
             const dt = new DataTransfer();
             for (let i = 0; i < fileArray.length; i++) {
                 try {
@@ -1025,6 +1111,7 @@
                 } catch (_) {}
             }
             const specDt = buildSpecDropDataTransfer(dt, fileArray);
+            const baseline = snapshotNativeDmUi();
             const reactCandidates = findReactDropTargets();
             const onDropCandidates = reactCandidates.filter(function (c) { return c.hasOnDrop; });
             console.warn('[FocusGram DM-NF] dispatchDmDropFiles files=' + fileArray.length + ', reactCandidates=' + reactCandidates.length + ', onDrop=' + onDropCandidates.length);
@@ -1044,83 +1131,51 @@
                             if (typeof refreshed.props.onDragOver === 'function') {
                                 refreshed.props.onDragOver(makeSyntheticReactDropEvent('dragover', specDt, dt, refreshed.el));
                             }
-                            refreshed.props.onDrop(makeSyntheticReactDropEvent('drop', specDt, dt, refreshed.el));
-                            console.warn('[FocusGram DM-NF] Invoked React onDrop cleanly');
+                            const reactDrop = makeSyntheticReactDropEvent('drop', specDt, dt, refreshed.el);
+                            refreshed.props.onDrop(reactDrop);
+                            const accepted = reactDrop.defaultPrevented || reactDrop.isDefaultPrevented();
+                            console.warn('[FocusGram DM-NF] React onDrop accepted=' + accepted);
                             if (typeof refreshed.props.onDragLeave === 'function') {
                                 refreshed.props.onDragLeave(makeSyntheticReactDropEvent('dragleave', specDt, dt, refreshed.el));
                             }
+                            setTimeout(function () {
+                                if (!hasNativeDmUiChanged(baseline)) {
+                                    tryNativePasteAndInputFallback(dt, specDt, baseline);
+                                }
+                            }, accepted ? 260 : 120);
                         } catch (errD) {
                             console.warn('[FocusGram DM-NF] React onDrop threw:', errD && errD.message);
+                            tryNativePasteAndInputFallback(dt, specDt, baseline);
                         }
-                    }, 45);
+                    }, 90);
                     return;
                 } catch (errE) {
                     console.warn('[FocusGram DM-NF] React onDragEnter/Over threw:', errE && errE.message);
                 }
             }
 
-            const initialTarget = findDmDropTarget();
-            if (!initialTarget) return;
+            tryNativePasteAndInputFallback(dt, specDt, baseline);
+        }
 
-            try {
-                initialTarget.dispatchEvent(createSyntheticDragEvent('dragenter', dt, initialTarget));
-                initialTarget.dispatchEvent(createSyntheticDragEvent('dragover', dt, initialTarget));
-            } catch (_) {}
-
-            setTimeout(function () {
-                const overlay = document.querySelector('[data-fg-dm-dropzone], main [aria-label*="drop" i], div[role="presentation"] [aria-label*="drop" i]');
-                const dropTarget = (overlay && !overlay.closest('[role="textbox"]')) ? overlay : (findDmDropTarget() || initialTarget);
-                let handled = false;
+        function dispatchNativeDmDomDrop(dt, target) {
+            const primary = target || findDmDropTarget();
+            const main = document.querySelector('main') || document.body;
+            const targets = [primary, main, document].filter(function (node, index, all) {
+                return node && all.indexOf(node) === index;
+            });
+            let handled = false;
+            for (let i = 0; i < targets.length && !handled; i++) {
+                const dropTarget = targets[i];
                 try {
-                    dropTarget.dispatchEvent(createSyntheticDragEvent('dragover', dt, dropTarget));
-                    const dropEvt = createSyntheticDragEvent('drop', dt, dropTarget);
-                    handled = !dropTarget.dispatchEvent(dropEvt) || dropEvt.defaultPrevented;
-                } catch (_) {}
-
-                const mainEl = document.querySelector('main') || document.body;
-                if (!handled && mainEl && mainEl !== dropTarget) {
-                    try {
-                        mainEl.dispatchEvent(createSyntheticDragEvent('dragenter', dt, mainEl));
-                        mainEl.dispatchEvent(createSyntheticDragEvent('dragover', dt, mainEl));
-                        const mainDrop = createSyntheticDragEvent('drop', dt, mainEl);
-                        handled = !mainEl.dispatchEvent(mainDrop) || mainDrop.defaultPrevented;
-                    } catch (_) {}
+                    dropTarget.dispatchEvent(createSyntheticDragEvent('dragenter', dt, primary || dropTarget));
+                    dropTarget.dispatchEvent(createSyntheticDragEvent('dragover', dt, primary || dropTarget));
+                    const dropEvent = createSyntheticDragEvent('drop', dt, primary || dropTarget);
+                    handled = !dropTarget.dispatchEvent(dropEvent) || dropEvent.defaultPrevented;
+                } catch (error) {
+                    console.warn('[FocusGram DM-NF] DOM drag/drop fallback failed:', error && error.message);
                 }
-
-                if (!handled) {
-                    try {
-                        document.dispatchEvent(createSyntheticDragEvent('dragenter', dt, mainEl));
-                        document.dispatchEvent(createSyntheticDragEvent('dragover', dt, mainEl));
-                        const docDrop = createSyntheticDragEvent('drop', dt, mainEl);
-                        handled = !document.dispatchEvent(docDrop) || docDrop.defaultPrevented;
-                    } catch (_) {}
-                }
-
-                if (!handled) {
-                    try {
-                        const textbox = document.querySelector('main [role="textbox"], [role="textbox"], main textarea');
-                        if (textbox) {
-                            const pasteEvt = new ClipboardEvent('paste', {
-                                bubbles: true,
-                                cancelable: true,
-                                clipboardData: dt
-                            });
-                            handled = !textbox.dispatchEvent(pasteEvt) || pasteEvt.defaultPrevented;
-                        }
-                    } catch (_) {}
-                }
-
-                if (!handled) {
-                    try {
-                        const igInput = document.querySelector('main input[type="file"]:not(#fg-dm-hidden-file-input), form input[type="file"]:not(#fg-dm-hidden-file-input), input[type="file"]:not(#fg-dm-hidden-file-input)');
-                        if (igInput && dt.files && dt.files.length > 0) {
-                            igInput.files = dt.files;
-                            igInput.dispatchEvent(new Event('change', { bubbles: true }));
-                            console.warn('[FocusGram DM-NF] Mirrored ' + fileArray.length + ' file(s) to composer input[type="file"]');
-                        }
-                    } catch (_) {}
-                }
-            }, 65);
+            }
+            console.warn('[FocusGram DM-NF] DOM drag/drop fallback handled=' + handled);
         }
 
         if (typeof window.__fgDispatchDmDropFiles !== 'function') {
@@ -1145,6 +1200,122 @@
             if (host) host.appendChild(hiddenInput);
             return hiddenInput;
         }
+
+        function findNativeDmComposer() {
+            const fields = document.querySelectorAll('main [role="textbox"], main textarea, main [contenteditable="true"], [role="textbox"], textarea, [contenteditable="true"]');
+            for (const field of fields) {
+                if (!field || field.closest('[role="dialog"], [aria-modal="true"]')) continue;
+                const fr = field.getBoundingClientRect();
+                if (fr.width < 40 || fr.height < 12) continue;
+                let node = field.parentElement;
+                let fallback = null;
+                for (let depth = 0; node && depth < 12 && node !== document.body && node.tagName !== 'MAIN'; depth++, node = node.parentElement) {
+                    const r = node.getBoundingClientRect();
+                    if (r.width >= 180 && r.height >= 28 && r.height <= 190) {
+                        if (!fallback) fallback = node;
+                        if (node.querySelector('button, [role="button"], input[type="file"]')) return { composer: node, field };
+                    }
+                }
+                if (fallback) return { composer: fallback, field };
+            }
+            return null;
+        }
+
+        function createNativeDmPaperclip() {
+            const ns = 'http://www.w3.org/2000/svg';
+            const svg = document.createElementNS(ns, 'svg');
+            svg.setAttribute('viewBox', '0 0 24 24');
+            svg.setAttribute('fill', 'none');
+            svg.setAttribute('stroke', 'currentColor');
+            svg.setAttribute('stroke-width', '2');
+            svg.setAttribute('stroke-linecap', 'round');
+            svg.setAttribute('stroke-linejoin', 'round');
+            svg.style.cssText = 'display:block!important;width:20px!important;height:20px!important;flex:none!important;';
+            const path = document.createElementNS(ns, 'path');
+            path.setAttribute('d', 'M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48');
+            svg.appendChild(path);
+            return svg;
+        }
+
+        function syncNativeDmAttachmentControls() {
+            if (!isDirectChatRoute() || !isDmExtendedFileUploadEnabled()) return;
+            const found = findNativeDmComposer();
+            if (found && !document.getElementById('fg-dm-attach-btn')) {
+                const { composer, field } = found;
+                const button = document.createElement('label');
+                button.id = 'fg-dm-attach-btn';
+                button.setAttribute('for', 'fg-dm-hidden-file-input');
+                button.setAttribute('role', 'button');
+                button.setAttribute('tabindex', '0');
+                button.setAttribute('aria-label', 'Attach document or file');
+                button.setAttribute('title', 'Attach file');
+                button.dataset.fgDmAttachBtn = '1';
+                button.style.cssText = 'display:inline-flex!important;align-items:center!important;justify-content:center!important;position:relative!important;z-index:2147483647!important;width:36px!important;height:36px!important;min-width:36px!important;margin:0 4px!important;padding:0!important;border:0!important;border-radius:9999px!important;background:rgba(128,128,128,.18)!important;color:inherit!important;cursor:pointer!important;pointer-events:auto!important;flex-shrink:0!important;';
+                button.appendChild(createNativeDmPaperclip());
+                const actions = composer.querySelectorAll('button, [role="button"]');
+                let anchor = null;
+                for (const candidate of actions) {
+                    if (!candidate.contains(field) && !field.contains(candidate)) { anchor = candidate; break; }
+                }
+                if (anchor && anchor.parentElement) anchor.parentElement.insertBefore(button, anchor);
+                else composer.appendChild(button);
+            }
+
+            if (document.documentElement && document.documentElement.dataset.fgDmDlActive === '1') return;
+            const main = document.querySelector('main') || document.body;
+            if (!main) return;
+            const extension = /\.(docx?|json|csv|md|html?|pdf|pptx?|xlsx?|avi|mov|mp4|og[gva]|wmv|webm|mp3|wav|odt|ods|odp|gif|bin|cff|otf|ttf|sfd|woff2?|epub|pdb|snb|lrf|mobi|fb2|azw3|cpp|c|test|sql|txt|zip)(?:[?#].*)?$/i;
+            for (const link of main.querySelectorAll('a[href]')) {
+                if (link.closest('[data-fg-dm-composer], [role="dialog"], nav')) continue;
+                if (link.dataset.fgDmDlBound === '1' && link.nextElementSibling?.matches('[data-fg-dm-file-dl="1"]')) continue;
+                const href = link.getAttribute('href') || '';
+                const text = (link.textContent || '').trim();
+                if (!href || href.startsWith('#') || href.startsWith('javascript:') || href.toLowerCase().includes('/direct/')) continue;
+                if (!(link.hasAttribute('download') || /fbsbx\.com|lookaside/i.test(href) || extension.test(href) || extension.test(text))) continue;
+
+                link.dataset.fgDmDlBound = '1';
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.dataset.fgDmFileDl = '1';
+                button.setAttribute('aria-label', 'Download DM attachment');
+                button.setAttribute('title', 'Download file');
+                button.style.cssText = 'display:inline-flex!important;align-items:center!important;justify-content:center!important;width:30px!important;height:30px!important;min-width:30px!important;margin:4px!important;padding:0!important;border:1px solid rgba(255,255,255,.25)!important;border-radius:50%!important;background:rgba(20,20,24,.85)!important;color:#fff!important;position:relative!important;z-index:999!important;pointer-events:auto!important;';
+                const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+                svg.setAttribute('viewBox', '0 0 24 24');
+                svg.setAttribute('fill', 'none');
+                svg.setAttribute('stroke', 'currentColor');
+                svg.setAttribute('stroke-width', '2.2');
+                svg.setAttribute('stroke-linecap', 'round');
+                svg.setAttribute('stroke-linejoin', 'round');
+                svg.style.cssText = 'width:16px!important;height:16px!important;display:block!important;';
+                const p1 = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+                p1.setAttribute('d', 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4');
+                const p2 = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+                p2.setAttribute('points', '7 10 12 15 17 10');
+                const p3 = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+                p3.setAttribute('x1', '12'); p3.setAttribute('y1', '15'); p3.setAttribute('x2', '12'); p3.setAttribute('y2', '3');
+                svg.append(p1, p2, p3);
+                button.appendChild(svg);
+                button.addEventListener('click', function (event) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    const mediaUrl = link.href || href;
+                    let name = (link.getAttribute('download') || '').trim();
+                    if (!name) {
+                        try { name = decodeURIComponent(new URL(mediaUrl, window.location.origin).pathname.split('/').pop() || ''); } catch (_) {}
+                    }
+                    if (!name) name = 'focusgram_dm_file';
+                    window.location.assign('focusgram-download://dm?url=' + encodeURIComponent(mediaUrl) + '&filename=' + encodeURIComponent(name));
+                });
+                if (link.parentElement) link.parentElement.insertBefore(button, link.nextSibling);
+            }
+        }
+
+        ensureDmHiddenFileInput();
+        syncNativeDmAttachmentControls();
+        const dmAttachmentObserver = new MutationObserver(function () { syncNativeDmAttachmentControls(); });
+        dmAttachmentObserver.observe(document.documentElement, { childList: true, subtree: true });
+        setInterval(syncNativeDmAttachmentControls, 1000);
 
         window.__fgTriggerDmDropPicker = function () {
             if (!isDirectChatRoute() || !isDmExtendedFileUploadEnabled()) return false;
@@ -1176,6 +1347,7 @@
         document.addEventListener('change', function (e) {
             const target = e.target;
             if (!target || target.tagName !== 'INPUT' || target.type !== 'file') return;
+            if (target.dataset && target.dataset.fgBypassNativeIntercept === '1') return;
             if (target.id === 'fg-dm-hidden-file-input') {
                 if (target.dataset.fgHandledChange === '1') return;
                 const hiddenFiles = target.files ? Array.from(target.files) : [];
@@ -1191,7 +1363,7 @@
                 setTimeout(function () {
                     try { target.value = ''; } catch (_) {}
                     try { delete target.dataset.fgHandledChange; } catch (_) {}
-                }, 250);
+                }, 1500);
                 return;
             }
             if (!isDirectChatRoute() || !isDmExtendedFileUploadEnabled()) return;

@@ -354,7 +354,7 @@ class DmNotificationService : Service() {
             isSessionOpen = true
             // dm_watcher.js runs as a content script. GeckoView requires its native
             // message delegate on this specific session, not only on the extension.
-            extensionManager.attachContentMessageDelegate(newSession)
+            extensionManager.attachContentMessageDelegate(newSession, isBackgroundDmSession = true)
 
             // Provide off-screen surface with ImageReader frame consumer to prevent buffer queue deadlocks without requiring OpenGL
             try {

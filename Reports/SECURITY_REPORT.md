@@ -54,12 +54,12 @@ The evaluation encompassed the entire source tree, asset definitions, and platfo
 | **Direct Message Notifications** | `com.ujwal.focusgram.feature.notifications` | 3 Kotlin source files | Headless GeckoSession lifecycle, background sync containment, cryptographic deduplication, Chat Lock notification masking |
 | **Cryptographic Storage** | `com.ujwal.focusgram.core.security` | `EncryptedStorage.kt` | Android KeyStore integration, AES-256 GCM encryption, constant-time PIN digest verification |
 | **Local Persistence and DataStore** | `com.ujwal.focusgram.core.datastore`, `core.database` | 5 Kotlin source files | Preferences DataStore, Room SQLite database, entity isolation, legacy migration routines |
-| **Application and Chat Lock** | `com.ujwal.focusgram.feature.applock` | 4 Kotlin source files | BiometricPrompt authentication, hardware crypto binding, thread-specific access gates |
-| **Digital Wellness and Session Gates** | `com.ujwal.focusgram.feature.wellness`, `feature.session` | 8 Kotlin source files | Breath friction gates, cognitive transcription challenges, cooldown enforcement, session quotas |
+| **Application and Chat Lock** | `pages/app_lock/`, `pages/app_lock_settings/`, `pages/app_lock_setup/`, `pages/chat_lock/` | 4 Kotlin source files | BiometricPrompt authentication, hardware crypto binding, thread-specific access gates |
+| **Digital Wellness and Session Gates** | `features/wellness/`, `features/session/`, `pages/breath_gate/`, `pages/cooldown_gate/`, `pages/daily_limit_gate/`, `pages/effort_friction_gate/`, `pages/session_exhausted/` | 8 Kotlin source files | Breath friction gates, cognitive transcription challenges, cooldown enforcement, session quotas |
 | **Media Ingestion Pipeline** | `com.ujwal.focusgram.core.utils` | `MediaDownloadHelper.kt` | Direct stream-to-disk piping, MediaStore insertion, URL scheme validation |
 | **WebExtensions and Content Scripts** | `app/src/main/assets/extensions/` | Content Engine, `dm_watcher.js`, `reellock`, `reelhistory` | Request blocking, DOM observers, WebExtension isolation, native messaging |
 | **Client Injection Scripts** | `app/src/main/assets/scripts/` | 7 JavaScript assets | DOM elements hiding, media interception, video autoplay suppression, grayscale shaders |
-| **Third-Party Ad Container** | `com.ujwal.focusgram.feature.wellness` | `AdsterraAdScreen.kt` | Isolated WebView sandbox, external intent sanitization, disabled filesystem access |
+| **Third-Party Ad Container** | `pages/rewarded_ad/AdsterraAdScreen.kt`; `features/wellness/AdPreloader.kt` | 2 Kotlin source files | Isolated WebView sandbox, external intent sanitization, disabled filesystem access |
 | **Platform Manifest and Resources** | `app/src/main/AndroidManifest.xml`, `res/xml/` | XML configuration trees | Exported components, intent filters, backup rules, network security policies |
 
 ---
@@ -352,7 +352,7 @@ FocusGram lacked explicit `data-extraction-rules` configuration. On Android 12+ 
 * **CVSS v3.1 Score:** `3.5` (`CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:N/I:L/A:N`)
 * **CWE Classification:** CWE-926: Improper Export of Android Application Components, CWE-927: Use of Implicit Intent for Sensitive Communication
 * **OWASP MASVS:** MASVS-PLATFORM-2
-* **Target File:** `app/src/main/kotlin/com/ujwal/focusgram/feature/wellness/AdsterraAdScreen.kt` (Lines 353-389, 426-436)
+* **Target File:** `app/src/main/kotlin/com/ujwal/focusgram/pages/rewarded_ad/AdsterraAdScreen.kt` (Lines 353-389, 426-436)
 
 #### Vulnerability Description
 In the opt-in rewarded ad container (`AdsterraAdScreen.kt`), ad click events dispatched an unvalidated `Intent.ACTION_VIEW` for clicked URIs, creating risks of unintended dialer or system handler invocations.
@@ -429,8 +429,8 @@ init {
 * **CWE Classification:** CWE-20: Improper Input Validation, CWE-200: Exposure of Sensitive Information, CWE-939: Improper Authorization in Handler for Custom URL Scheme
 * **OWASP MASVS:** MASVS-PLATFORM-2, MASVS-STORAGE-1
 * **Target Files:**
-  - `app/src/main/kotlin/com/ujwal/focusgram/feature/notifications/DmNotificationManager.kt` (Lines 145-193, 265-305, 375-430)
-  - `app/src/main/kotlin/com/ujwal/focusgram/feature/notifications/DmNotificationService.kt` (Lines 324-338)
+  - `app/src/main/kotlin/com/ujwal/focusgram/features/notifications/DmNotificationManager.kt` (Lines 145-193, 265-305, 375-430)
+  - `app/src/main/kotlin/com/ujwal/focusgram/features/notifications/DmNotificationService.kt` (Lines 324-338)
   - `app/src/main/assets/extensions/content-engine/dm_watcher.js` (Lines 30-56)
 
 #### Vulnerability Description

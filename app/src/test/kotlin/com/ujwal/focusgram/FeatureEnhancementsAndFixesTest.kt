@@ -459,4 +459,42 @@ class FeatureEnhancementsAndFixesTest {
             contentEngineJs.contains("function extractUrlFromDialog") &&
             contentEngineJs.contains("isBareInstagramRootUrl"))
     }
+
+    @Test
+    fun testDmExtendedUploadAndMediaDownloadsAndResumeRecovery() {
+        val dmDropBridgeJs = getFile("src/main/assets/extensions/content-engine/dm_drop_bridge.js").readText()
+        assertTrue("dm_drop_bridge.js must fall back to paste and composer file input when dropzone is absent",
+            dmDropBridgeJs.contains("tryPasteOnDmTextbox") &&
+            dmDropBridgeJs.contains("tryInstagramComposerFileInput") &&
+            dmDropBridgeJs.contains("fgBypassNativeIntercept"))
+
+        val nativeFeelJs = getFile("src/main/assets/scripts/native_feel.js").readText()
+        assertTrue("native_feel.js must honor fgBypassNativeIntercept on fallback file input injection",
+            nativeFeelJs.contains("fgBypassNativeIntercept") &&
+            nativeFeelJs.contains("tryNativePasteAndInputFallback"))
+
+        val contentEngineJs = getFile("src/main/assets/extensions/content-engine/focusgram_content.js").readText()
+        assertTrue("focusgram_content.js must extend DM download controls to images, videos, GIFs, and voice messages",
+            contentEngineJs.contains("isDmVisualImage") &&
+            contentEngineJs.contains("isDmVoiceMessageControl") &&
+            contentEngineJs.contains("extractDmMediaUrlFromFiber") &&
+            contentEngineJs.contains("fetchDmBlobWithFallback"))
+
+        val sessionManagerKt = getFile("src/main/kotlin/com/ujwal/focusgram/core/engine/GeckoSessionManager.kt").readText()
+        assertTrue("GeckoSessionManager must recover killed or crashed child sessions",
+            sessionManagerKt.contains("override fun onKill") &&
+            sessionManagerKt.contains("override fun onCrash") &&
+            sessionManagerKt.contains("recoverSessionIfNeeded"))
+
+        val geckoViewContainerKt = getFile("src/main/kotlin/com/ujwal/focusgram/features/webview/GeckoViewContainer.kt").readText()
+        assertTrue("GeckoViewContainer must resume session and re-layout on ON_START/ON_RESUME",
+            geckoViewContainerKt.contains("Lifecycle.Event.ON_START") &&
+            geckoViewContainerKt.contains("Lifecycle.Event.ON_RESUME"))
+
+        val extensionManagerKt = getFile("src/main/kotlin/com/ujwal/focusgram/core/engine/ExtensionManager.kt").readText()
+        val dmServiceKt = getFile("src/main/kotlin/com/ujwal/focusgram/features/notifications/DmNotificationService.kt").readText()
+        assertTrue("Background DM headless session must be isolated from foreground auth/navigation state",
+            extensionManagerKt.contains("BACKGROUND_DM_ALLOWED_ACTIONS") &&
+            dmServiceKt.contains("isBackgroundDmSession = true"))
+    }
 }

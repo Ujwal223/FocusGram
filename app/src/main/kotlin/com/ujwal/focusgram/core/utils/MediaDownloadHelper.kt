@@ -115,6 +115,7 @@ object MediaDownloadHelper {
     private val CUSTOM_FILE_EXTENSIONS = setOf(
         "docx", "json", "csv", "md", "html", "htm", "pdf", "pptx", "xlsx",
         "avi", "mov", "ogg", "ogv", "wmv", "mp3", "wav", "oga",
+        "m4a", "aac", "opus", "weba", "flac",
         "odt", "ods", "odp", "gif", "bin", "cff", "otf", "ttf", "sfd",
         "woff", "woff2", "epub", "pdb", "snb", "lrf", "mobi", "fb2",
         "azw3", "cpp", "c", "test", "sql", "txt", "zip"
@@ -128,6 +129,11 @@ object MediaDownloadHelper {
         "cpp" to "text/x-c++src",
         "c" to "text/x-csrc",
         "test" to "text/plain",
+        "m4a" to "audio/mp4",
+        "aac" to "audio/aac",
+        "opus" to "audio/opus",
+        "weba" to "audio/webm",
+        "flac" to "audio/flac",
         "epub" to "application/epub+zip",
         "woff" to "font/woff",
         "woff2" to "font/woff2",
@@ -180,6 +186,9 @@ object MediaDownloadHelper {
 
         val lowerUrl = url.lowercase()
         if (lowerUrl.startsWith("data:") && !lowerUrl.startsWith("data:image/") && !lowerUrl.startsWith("data:video/")) {
+            return true
+        }
+        if (lowerUrl.startsWith("data:image/gif")) {
             return true
         }
         if (lowerUrl.contains("fbsbx.com") || lowerUrl.contains("lookaside.")) return true

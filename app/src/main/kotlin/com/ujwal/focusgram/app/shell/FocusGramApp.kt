@@ -325,7 +325,7 @@ fun FocusGramApp() {
                     ?: threadToUsernameMap[targetThreadId]?.firstOrNull()
                 val safeThreadId = targetThreadId ?: "all"
                 pendingUnlockChat = PendingChatUnlock(safeThreadId, cleanUser, url)
-                sessionManager.navigateTo("https://www.instagram.com/direct/inbox/")
+                sessionManager.loadUri("https://www.instagram.com/direct/inbox/")
             } else {
                 sessionManager.loadUri(url)
             }
@@ -349,7 +349,7 @@ fun FocusGramApp() {
                 ?: threadToUsernameMap[cleanThreadId]?.firstOrNull()
                 ?: settings.lockedChatUsernames[cleanThreadId]
             pendingUnlockChat = PendingChatUnlock(cleanThreadId, cleanUser, targetUrl)
-            sessionManager.navigateTo("https://www.instagram.com/direct/inbox/")
+            sessionManager.loadUri("https://www.instagram.com/direct/inbox/")
         }
         extensionManager.onToggleChatLock = { threadId, username ->
             scope.launch {
@@ -365,9 +365,11 @@ fun FocusGramApp() {
     val currentPath = currentUri?.path?.lowercase() ?: ""
     val isDirectRoute = currentPath.startsWith("/direct")
     val currentThreadId = remember(currentPath) {
-        if (currentPath.startsWith("/direct/t/")) {
-            currentPath.removePrefix("/direct/t/").trim('/').split('/').firstOrNull()?.trim()
-        } else null
+        when {
+            currentPath.startsWith("/direct/t/") -> currentPath.removePrefix("/direct/t/").trim('/').split('/').firstOrNull()?.trim()
+            currentPath.startsWith("/direct/threads/") -> currentPath.removePrefix("/direct/threads/").trim('/').split('/').firstOrNull()?.trim()
+            else -> null
+        }
     }
 
     var activeThreadId by remember { mutableStateOf<String?>(null) }
@@ -448,7 +450,7 @@ fun FocusGramApp() {
                 ?: settings.lockedChatUsernames[cleanThreadId]
             val targetUrl = currentUrl
             pendingUnlockChat = PendingChatUnlock(cleanThreadId, cleanUser, targetUrl)
-            sessionManager.navigateTo("https://www.instagram.com/direct/inbox/")
+            sessionManager.loadUri("https://www.instagram.com/direct/inbox/")
         }
     }
     var hasPassedSessionPicker by rememberSaveable {
@@ -532,11 +534,13 @@ fun FocusGramApp() {
 
     val pendingFilePickerCallback = remember { AtomicReference<((List<Uri>) -> Unit)?>(null) }
     val pendingCameraCaptureUri = remember { AtomicReference<Uri?>(null) }
+    var isLaunchingSystemFilePicker by remember { mutableStateOf(false) }
 
     // AndroidX Photo Picker delegates across Android 11+ without storage permissions.
     val singlePhotoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
+        isLaunchingSystemFilePicker = false
         val callback = pendingFilePickerCallback.getAndSet(null)
         Log.i("FocusGramApp", "Single PhotoPicker result: $uri")
         callback?.invoke(if (uri != null) listOf(uri) else emptyList())
@@ -545,6 +549,7 @@ fun FocusGramApp() {
     val multiPhotoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickMultipleVisualMedia()
     ) { uris ->
+        isLaunchingSystemFilePicker = false
         val callback = pendingFilePickerCallback.getAndSet(null)
         Log.i("FocusGramApp", "Multi PhotoPicker result: ${uris.size} URIs: ${uris.joinToString()}")
         callback?.invoke(uris)
@@ -554,6 +559,7 @@ fun FocusGramApp() {
     val takePictureLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicture()
     ) { success ->
+        isLaunchingSystemFilePicker = false
         val callback = pendingFilePickerCallback.getAndSet(null)
         val uri = pendingCameraCaptureUri.getAndSet(null)
         Log.i("FocusGramApp", "TakePicture result: success=$success, uri=$uri")
@@ -568,6 +574,7 @@ fun FocusGramApp() {
     val fallbackFilePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { result ->
+        isLaunchingSystemFilePicker = false
         val uris = mutableListOf<Uri>()
         val callback = pendingFilePickerCallback.getAndSet(null)
         if (result.resultCode == Activity.RESULT_OK) {
@@ -576,9 +583,13 @@ fun FocusGramApp() {
             val dataUri = data?.data
             if (clipData != null && clipData.itemCount > 0) {
                 for (i in 0 until clipData.itemCount) {
-                    clipData.getItemAt(i).uri?.let { uris.add(it) }
+                    clipData.getItemAt(i).uri?.let { uri ->
+                        takePersistableReadPermissionBestEffort(context, data.flags, uri)
+                        uris.add(uri)
+                    }
                 }
             } else if (dataUri != null) {
+                takePersistableReadPermissionBestEffort(context, data.flags, dataUri)
                 uris.add(dataUri)
             }
         }
@@ -621,13 +632,18 @@ fun FocusGramApp() {
 
     filePickerHandler.launchChooser = { mimes, allowMultiple, capture ->
         val mimeMap = android.webkit.MimeTypeMap.getSingleton()
-        val cleanMimes = mimes
+        val rawTokens = mimes
             .flatMap { it.split(",") }
-            .map { it.trim() }
+            .map { it.trim().lowercase() }
             .filter { it.isNotEmpty() }
+
+        var hasUnmappedNonMediaExtension = false
+        val cleanMimes = rawTokens
             .mapNotNull { token ->
                 if (token.startsWith(".")) {
-                    mimeMap.getMimeTypeFromExtension(token.removePrefix("."))
+                    val resolved = mimeMap.getMimeTypeFromExtension(token.removePrefix("."))
+                    if (resolved == null) hasUnmappedNonMediaExtension = true
+                    resolved
                 } else if (token.contains("/")) {
                     token
                 } else {
@@ -637,14 +653,19 @@ fun FocusGramApp() {
             .distinct()
             .toTypedArray()
 
-        Log.i("FocusGramApp", "Launching media picker for cleanMimes: ${cleanMimes.joinToString()}, allowMultiple: $allowMultiple, capture: $capture")
+        Log.i("FocusGramApp", "Launching file picker for cleanMimes: ${cleanMimes.joinToString()}, rawTokens: ${rawTokens.joinToString()}, allowMultiple: $allowMultiple, capture: $capture")
 
         val isAnyMedia = cleanMimes.isEmpty() || cleanMimes.contains("*/*")
         val hasImages = isAnyMedia || cleanMimes.any { it.startsWith("image/") }
         val hasVideos = isAnyMedia || cleanMimes.any { it.startsWith("video/") }
+        val hasNonVisualMime = cleanMimes.isEmpty() ||
+            hasUnmappedNonMediaExtension ||
+            cleanMimes.contains("*/*") ||
+            cleanMimes.any { !it.startsWith("image/") && !it.startsWith("video/") }
 
         val currentUrlLower = sessionManager.currentUrl.value.lowercase()
         val isProfilePictureEdit = currentUrlLower.contains("/accounts/edit")
+        val useDocumentPicker = !isProfilePictureEdit && hasNonVisualMime
 
         // Instagram direct messages, stories, and feed posts accept videos (MP4, MOV, WebM).
         // Profile avatar uploads are the only route strictly limited to images.
@@ -652,6 +673,7 @@ fun FocusGramApp() {
         val allowsImages = hasImages || isAnyMedia
 
         var launched = false
+        isLaunchingSystemFilePicker = true
 
         if (capture != org.mozilla.geckoview.GeckoSession.PromptDelegate.FilePrompt.Capture.NONE) {
             try {
@@ -671,8 +693,25 @@ fun FocusGramApp() {
             }
         }
 
+        // Use Android's document picker for arbitrary DM attachments; the photo picker
+        // only exposes images and videos, even when the web input accepts any file type.
+        if (!launched && useDocumentPicker) {
+            try {
+                val openDocIntent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+                    type = "*/*"
+                    if (allowMultiple) putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                }
+                fallbackFilePickerLauncher.launch(openDocIntent)
+                launched = true
+            } catch (eOpenDoc: Exception) {
+                Log.w("FocusGramApp", "ACTION_OPEN_DOCUMENT failed: ${eOpenDoc.message}, trying ACTION_GET_CONTENT", eOpenDoc)
+            }
+        }
+
         // PickVisualMedia delegates without storage permission prompts on Android 11+ and Samsung OneUI.
-        if (!launched) {
+        if (!launched && !useDocumentPicker) {
             try {
                 val visualMediaType = when {
                     allowsImages && !allowsVideos -> ActivityResultContracts.PickVisualMedia.ImageOnly
@@ -703,7 +742,9 @@ fun FocusGramApp() {
                     if (allowMultiple) {
                         putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
                     }
-                    if (allowsImages && !allowsVideos) {
+                    if (useDocumentPicker) {
+                        type = "*/*"
+                    } else if (allowsImages && !allowsVideos) {
                         type = "image/*"
                         if (cleanMimes.isNotEmpty() && !cleanMimes.contains("image/*")) {
                             putExtra(Intent.EXTRA_MIME_TYPES, cleanMimes)
@@ -745,10 +786,12 @@ fun FocusGramApp() {
                 fallbackFilePickerLauncher.launch(pickIntent)
                 launched = true
             } catch (ePick: Exception) {
+                isLaunchingSystemFilePicker = false
                 Log.e("FocusGramApp", "All file picker fallbacks failed: ${ePick.message}", ePick)
                 pendingFilePickerCallback.getAndSet(null)?.invoke(emptyList())
             }
         }
+        if (!launched) isLaunchingSystemFilePicker = false
     }
 
     // Pre-loads isolated webview container for voluntary ad credits in background.
@@ -914,7 +957,7 @@ fun FocusGramApp() {
                     }
                 }
                 // Avoid relocking if user navigated out to an external browser tab to view an ad.
-                if (currentDestination != AppDestination.ADSTERRA_REWARDED) {
+                if (currentDestination != AppDestination.ADSTERRA_REWARDED && !isLaunchingSystemFilePicker) {
                     if (settings.appLockEnabled && (settings.autoLockOnBackground || !currentHasPassedSessionPicker)) {
                         isAppUnlocked = false
                     }
@@ -925,7 +968,19 @@ fun FocusGramApp() {
                 }
             } else if (event == Lifecycle.Event.ON_START) {
                 isAppInForeground = true
+                isWebInputFocused = false
+                isBioFocused = false
+                val activeUrl = sessionManager.currentUrl.value
+                val currentMode = IslandMode.fromUrl(activeUrl)
+                isModalActive = currentMode == IslandMode.HIDDEN
+                sessionManager.isModalActive = isModalActive
+                if (!isAuthUrl(activeUrl)) {
+                    isAuthPage = false
+                    isUserAuthenticated = true
+                    sessionManager.setAuthenticated(true)
+                }
                 if (currentDestination == AppDestination.MAIN_WEBVIEW && !currentIsGateActive) {
+                    sessionManager.onResume()
                     sessionManager.resumeMedia()
                 } else {
                     sessionManager.pauseMedia()
@@ -935,6 +990,12 @@ fun FocusGramApp() {
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    DisposableEffect(sessionManager) {
+        onDispose {
+            sessionManager.close()
         }
     }
 
@@ -1215,7 +1276,7 @@ fun FocusGramApp() {
         if (settings.chatLockMode == "whole_dm" || settings.chatLockAll) {
             sessionManager.navigateTo("https://www.instagram.com/")
         } else {
-            sessionManager.navigateTo("https://www.instagram.com/direct/inbox/")
+            sessionManager.loadUri("https://www.instagram.com/direct/inbox/")
         }
     }
 
@@ -1265,7 +1326,7 @@ fun FocusGramApp() {
                 isModalActive = false
                 sessionManager.isModalActive = false
                 // Override back action in user's DM to navigate strictly to /direct/inbox without history traversal
-                sessionManager.navigateTo("https://www.instagram.com/direct/inbox/")
+                sessionManager.loadUri("https://www.instagram.com/direct/inbox/")
             }
             destination == AppDestination.MAIN_WEBVIEW && isDmInbox -> {
                 isWebInputFocused = false
@@ -1418,7 +1479,7 @@ fun FocusGramApp() {
             }
 
             // Overlay lock trigger positioned adjacent to Instagram's native (i) button in DM headers.
-            if (!isGateActive && destination == AppDestination.MAIN_WEBVIEW && currentThreadId != null && settings.chatLockMode == "individual") {
+            if (!isGateActive && destination == AppDestination.MAIN_WEBVIEW && currentThreadId != null) {
                 val isChatExplicitlyLocked = remember(currentThreadId, settings.lockedChatIds, threadToUsernameMap.size, settings.lockedChatUsernames.size) {
                     val associatedUsers = threadToUsernameMap[currentThreadId] ?: emptySet()
                     val mappedName = settings.lockedChatUsernames[currentThreadId]
@@ -1449,6 +1510,9 @@ fun FocusGramApp() {
 
                     IconButton(
                         onClick = {
+                            if (settings.chatLockMode == "off") {
+                                scope.launch { settingsRepository.setChatLockMode("individual") }
+                            }
                             val hasUsablePin = encryptedStorage.hasPin() || encryptedStorage.hasChatPin()
                             if (!isCurrentlyLocked && !hasUsablePin) {
                                 Toast.makeText(context, "Please set up a 4-digit PIN first to lock chats", Toast.LENGTH_LONG).show()
@@ -2193,21 +2257,27 @@ fun FocusGramApp() {
                             if (settings.chatLockMode == "whole_dm" || settings.chatLockAll) {
                                 sessionManager.navigateTo("https://www.instagram.com/")
                             } else {
-                                sessionManager.navigateTo("https://www.instagram.com/direct/inbox/")
+                                sessionManager.loadUri("https://www.instagram.com/direct/inbox/")
                             }
                         },
                         onUnlockSuccess = {
                             val pending = pendingUnlockChat
                             if (pending != null) {
                                 pendingUnlockChat = null
-                                unlockedChatThreadIds = unlockedChatThreadIds + pending.threadId
-                                extensionManager.notifyChatUnlocked(pending.threadId, isAll = false)
+                                val unlockAllDm = settings.chatLockMode == "whole_dm" || settings.chatLockAll
+                                if (unlockAllDm) {
+                                    isDirectAllUnlocked = true
+                                    extensionManager.notifyChatUnlocked("", isAll = true)
+                                } else {
+                                    unlockedChatThreadIds = unlockedChatThreadIds + pending.threadId
+                                    extensionManager.notifyChatUnlocked(pending.threadId, isAll = false)
+                                }
 
                                 val cleanId = pending.threadId.lowercase().trim()
                                 sessionManager.userScriptManager?.evaluate(sessionManager.session, """
                                     window.__fgUnlockedThreads = window.__fgUnlockedThreads || [];
-                                    if (!window.__fgUnlockedThreads.includes('$cleanId')) {
-                                        window.__fgUnlockedThreads.push('$cleanId');
+                                    if (!window.__fgUnlockedThreads.includes('${if (unlockAllDm) "__all__" else cleanId}')) {
+                                        window.__fgUnlockedThreads.push('${if (unlockAllDm) "__all__" else cleanId}');
                                     }
                                     if (typeof window.__fgRemovePrivacyVeil === 'function') {
                                         window.__fgRemovePrivacyVeil();
@@ -2386,3 +2456,17 @@ private fun postSessionExpiredNotification(context: Context) {
 }
 
 private fun isAuthUrl(url: String): Boolean = GeckoSessionManager.isAuthUrl(url)
+
+private fun takePersistableReadPermissionBestEffort(context: Context, flags: Int, uri: Uri) {
+    if ((flags and Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) == 0) return
+    try {
+        context.contentResolver.takePersistableUriPermission(
+            uri,
+            flags and Intent.FLAG_GRANT_READ_URI_PERMISSION
+        )
+    } catch (_: SecurityException) {
+        // Some picker providers grant only temporary access; the upload handler stages files immediately.
+    } catch (_: IllegalArgumentException) {
+        // Ignore providers that do not expose persistable URI grants.
+    }
+}

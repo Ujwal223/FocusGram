@@ -45,9 +45,12 @@
                 target = document.querySelector('a[href*="/reels"]') ||
                          document.querySelector('svg[aria-label="Reels"]')?.closest('a');
             } else if (path.includes('direct')) {
-                target = document.querySelector('a[href*="/direct"]') ||
-                         document.querySelector('svg[aria-label="Messages"]')?.closest('a') ||
-                         document.querySelector('svg[aria-label="Direct"]')?.closest('a');
+                var directUrl = new URL(path, window.location.origin);
+                var directPath = directUrl.pathname.toLowerCase();
+                window.location.assign(directPath === '/direct' || directPath === '/direct/' || directPath.startsWith('/direct/inbox')
+                    ? 'https://www.instagram.com/direct/inbox/'
+                    : directUrl.href);
+                return true;
             } else {
                 target = document.querySelector(`a[href="${path}"]`) ||
                          document.querySelector(`a[href="${path}/"]`);
@@ -70,35 +73,59 @@
         window.location.href = path;
     };
 
+    function isProfileHref(href) {
+        if (!href) return false;
+        if (/^https?:\/\//i.test(href) && !/^https?:\/\/(?:www\.)?instagram\.com\//i.test(href)) return false;
+        const clean = href.replace(/^https?:\/\/[^/]+/i, '').split('?')[0].split('#')[0].toLowerCase();
+        if (!clean || clean === '/') return false;
+        const blocked = ['/accounts', '/explore', '/reels', '/reel', '/direct', '/create', '/stories', '/notifications', '/activity', '/p'];
+        return !blocked.some(path => clean === path || clean.startsWith(path + '/'));
+    }
+
+    function findProfileNavLink() {
+        const selectors = [
+            'a[href*="/profile/"]',
+            '[data-focusgram-hidden-bottom-bar] a:has(img)',
+            '[data-fg-hide] a:has(img)',
+            'nav a:has(img)',
+            'div[role="navigation"] a:has(img)',
+            'a[role="link"]:has(img[alt*="profile" i])'
+        ];
+        for (const selector of selectors) {
+            for (const link of document.querySelectorAll(selector)) {
+                if (isProfileHref(link.getAttribute('href'))) return link;
+            }
+        }
+        for (const selector of ['[data-focusgram-hidden-bottom-bar] a[href^="/"]', '[data-fg-hide] a[href^="/"]', 'nav a[href^="/"]', 'div[role="navigation"] a[href^="/"]']) {
+            const links = document.querySelectorAll(selector);
+            for (let i = links.length - 1; i >= 0; i--) {
+                if (isProfileHref(links[i].getAttribute('href'))) return links[i];
+            }
+        }
+        return null;
+    }
+
     window.__focusgramOpenProfile = function () {
         try {
-            const profileLink = document.querySelector('a[href*="/profile/"]') ||
-                                document.querySelector('a[role="link"]:has(img[alt*="profile" i])') ||
-                                document.querySelector('a[role="link"]:has(img[alt*="\'s profile picture" i])') ||
-                                document.querySelector('nav a[href^="/"]:last-child') ||
-                                document.querySelector('div[role="navigation"] a[href^="/"]:last-child');
-
-            if (profileLink) {
-                const href = profileLink.getAttribute('href');
-                if (href && href !== '/accounts/edit/' && href !== '/accounts/edit') {
-                    profileLink.click();
+            const link = findProfileNavLink();
+            if (link) {
+                const href = link.getAttribute('href');
+                if (href && isProfileHref(href)) {
+                    window.location.assign(new URL(href, window.location.origin).href);
                     return true;
                 }
             }
-
             const username = window._sharedData?.config?.viewer?.username ||
                              window.__initialData?.data?.viewer?.username ||
                              window.__viewerUsername;
-
             if (username) {
-                window.__focusgramNavigate(`/${username}/`);
+                window.__focusgramNavigate('/' + encodeURIComponent(username) + '/');
                 return true;
             }
         } catch (e) {
             console.warn('[FocusGram] Profile lookup error:', e);
         }
-
-        window.__focusgramNavigate('/');
+        return false;
     };
 
     function updateStyles() {

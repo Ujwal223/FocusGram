@@ -101,12 +101,13 @@
         if (!props || typeof props !== 'object') return null;
         if (
             typeof props.onDrop === 'function' ||
+            typeof props.onDropCapture === 'function' ||
             typeof props.onDragEnter === 'function' ||
             typeof props.onDragOver === 'function'
         ) {
             return {
                 props: props,
-                hasOnDrop: typeof props.onDrop === 'function'
+                hasOnDrop: typeof props.onDrop === 'function' || typeof props.onDropCapture === 'function'
             };
         }
         return null;
@@ -126,23 +127,26 @@
                     fiberEl = el[key];
                 }
             }
+            const inMainScope = !!(el.closest && el.closest('main, [role="main"], [role="grid"]'));
             if (propsMatch) {
                 return {
                     el: el,
                     props: propsMatch.props,
                     hasOnDrop: propsMatch.hasOnDrop,
+                    inMainScope: inMainScope,
                     depth: getDomDepth(el)
                 };
             }
-            // Fallback: check own fiber & up to 4 ancestor fibers sharing this host node
+            // Meta's Comet components often nest several context/layout fibers above the host node.
             let fiber = fiberEl;
-            for (let step = 0; fiber && step < 4; step++) {
+            for (let step = 0; fiber && step < 12; step++) {
                 const hit = findHandlersOnPropsObj(fiber.memoizedProps);
                 if (hit) {
                     return {
                         el: el,
                         props: hit.props,
                         hasOnDrop: hit.hasOnDrop,
+                        inMainScope: inMainScope,
                         depth: getDomDepth(el)
                     };
                 }
@@ -156,8 +160,7 @@
         const matches = [];
         const seenEl = new Set();
         const seenProps = new Set();
-        // Scan all layout containers across the page (not only <main> / legacy #react-root).
-        const scanList = document.querySelectorAll('div, section, main');
+        const scanList = document.querySelectorAll('div, section, main, form, article, [role="presentation"], [role="region"], [role="main"]');
         for (let i = 0; i < scanList.length; i++) {
             const el = scanList[i];
             if (!el || seenEl.has(el) || isEditableOrHiddenOverlay(el)) continue;
@@ -170,6 +173,7 @@
         }
         matches.sort(function (a, b) {
             if (a.hasOnDrop !== b.hasOnDrop) return a.hasOnDrop ? -1 : 1;
+            if (a.inMainScope !== b.inMainScope) return a.inMainScope ? -1 : 1;
             return b.depth - a.depth;
         });
         return matches;
@@ -202,6 +206,7 @@
                 webkitGetAsEntry: function () { return null; }
             };
         });
+        itemsList.item = function (idx) { return itemsList[idx] || null; };
         const typesArr = ['Files'];
         typesArr.contains = function (v) { return typesArr.indexOf(v) !== -1; };
         return {
@@ -292,6 +297,51 @@
         };
     }
 
+    function findDmTextbox() {
+        const boxes = document.querySelectorAll('main [role="textbox"], main [contenteditable="true"], main textarea, [role="textbox"], [contenteditable="true"], textarea');
+        for (let i = 0; i < boxes.length; i++) {
+            const box = boxes[i];
+            if (!box || box.closest('[role="dialog"], [aria-modal="true"]')) continue;
+            const r = box.getBoundingClientRect();
+            if (r.width >= 40 && r.height >= 12) return box;
+        }
+        return null;
+    }
+
+    function findDmComposerScope() {
+        const box = findDmTextbox();
+        if (!box) return null;
+        let cur = box.parentElement;
+        let best = null;
+        for (let depth = 0; cur && depth < 10 && cur !== document.body && cur.tagName !== 'MAIN'; depth++) {
+            const r = cur.getBoundingClientRect();
+            if (r.width >= 180 && r.height >= 28 && r.height <= 320) {
+                best = cur;
+            }
+            cur = cur.parentElement;
+        }
+        return best || box.parentElement;
+    }
+
+    function snapshotDmUi() {
+        const main = document.querySelector('main, [role="main"]') || document.body;
+        const composer = findDmComposerScope();
+        const rows = main ? main.querySelectorAll('[role="row"], [role="listitem"]').length : 0;
+        const indicators = main
+            ? main.querySelectorAll('img, video, audio, [role="progressbar"], [aria-label*="Remove" i], [aria-label*="Send" i], [aria-label*="Cancel" i]').length
+            : 0;
+        const composerLen = composer ? composer.innerHTML.length : 0;
+        return { rows: rows, indicators: indicators, composerLen: composerLen };
+    }
+
+    function hasDmUiChanged(before) {
+        if (!before) return false;
+        const after = snapshotDmUi();
+        return after.rows !== before.rows ||
+            after.indicators !== before.indicators ||
+            Math.abs(after.composerLen - before.composerLen) > 20;
+    }
+
     function tryDirectReactDrop(candidates, specDt, nativeDt, fallbackTarget, onDone) {
         let onDropCount = 0;
         for (let i = 0; i < candidates.length; i++) {
@@ -299,7 +349,7 @@
         }
         debugWarn('[FocusGram DM] React drop scan: total=' + candidates.length + ', withOnDrop=' + onDropCount);
 
-        // Nudge any enter/over-only wrappers first so dynamic drop overlays mount if needed.
+        // Nudge enter/over wrappers and DOM dragenter so dynamic drop overlays mount if needed.
         for (let i = 0; i < Math.min(candidates.length, 4); i++) {
             const c = candidates[i];
             if (!c.hasOnDrop && typeof c.props.onDragEnter === 'function') {
@@ -308,10 +358,16 @@
                 } catch (_) {}
             }
         }
+        try {
+            if (fallbackTarget) {
+                fallbackTarget.dispatchEvent(makeDragEvent('dragenter', nativeDt, fallbackTarget));
+            }
+            document.dispatchEvent(makeDragEvent('dragenter', nativeDt, fallbackTarget || document.body));
+        } catch (_) {}
 
         const primary = candidates.find(function (c) { return c.hasOnDrop; });
         if (!primary) {
-            onDone(false);
+            onDone(false, false);
             return;
         }
 
@@ -328,33 +384,201 @@
 
         setTimeout(function () {
             let invoked = false;
+            let acceptedInMain = false;
             const refreshed = findReactDropCandidates().filter(function (c) { return c.hasOnDrop; });
             const toTry = refreshed.length > 0 ? refreshed : candidates.filter(function (c) { return c.hasOnDrop; });
-            for (let i = 0; i < Math.min(toTry.length, 3); i++) {
+            for (let i = 0; i < Math.min(toTry.length, 4); i++) {
                 const candidate = toTry[i];
                 try {
                     if (typeof candidate.props.onDragOver === 'function') {
                         candidate.props.onDragOver(makeSyntheticReactDragEvent('dragover', specDt, nativeDt, candidate.el, candidate.el));
                     }
                     const synDrop = makeSyntheticReactDragEvent('drop', specDt, nativeDt, candidate.el, candidate.el);
-                    candidate.props.onDrop(synDrop);
+                    if (typeof candidate.props.onDropCapture === 'function') {
+                        candidate.props.onDropCapture(synDrop);
+                    }
+                    if (typeof candidate.props.onDrop === 'function') {
+                        candidate.props.onDrop(synDrop);
+                    }
                     debugWarn('[FocusGram DM] Invoked React onDrop #' + i + ' on <' + candidate.el.tagName + '> defaultPrevented=' + synDrop.isDefaultPrevented());
                     invoked = true;
+                    const accepted = synDrop.isDefaultPrevented();
                     try {
                         if (typeof candidate.props.onDragLeave === 'function') {
                             candidate.props.onDragLeave(makeSyntheticReactDragEvent('dragleave', specDt, nativeDt, candidate.el, candidate.el));
                         }
                     } catch (_) {}
-                    break;
+                    if (accepted && candidate.inMainScope) {
+                        acceptedInMain = true;
+                        break;
+                    }
                 } catch (errDrop) {
                     debugWarn('[FocusGram DM] React onDrop #' + i + ' threw:', errDrop && errDrop.message);
                 }
             }
-            onDone(invoked);
-        }, 45);
+            onDone(invoked, acceptedInMain);
+        }, 90);
     }
 
-    function dispatchDomAndFallbackSequence(dt, candidates, fallbackTarget, fileArray) {
+    function findReactOnPasteTarget(textbox) {
+        let cur = textbox;
+        for (let depth = 0; cur && depth < 8; depth++, cur = cur.parentElement) {
+            try {
+                const keys = Object.keys(cur);
+                let fiber = null;
+                for (let k = 0; k < keys.length; k++) {
+                    if (keys[k].startsWith('__reactProps$')) {
+                        const p = cur[keys[k]];
+                        if (p && typeof p.onPaste === 'function') return { el: cur, props: p };
+                    } else if (!fiber && keys[k].startsWith('__reactFiber$')) {
+                        fiber = cur[keys[k]];
+                    }
+                }
+                for (let step = 0; fiber && step < 10; step++, fiber = fiber.return) {
+                    if (fiber.memoizedProps && typeof fiber.memoizedProps.onPaste === 'function') {
+                        return { el: cur, props: fiber.memoizedProps };
+                    }
+                }
+            } catch (_) {}
+        }
+        return null;
+    }
+
+    function tryPasteOnDmTextbox(dt, specDt) {
+        const textbox = findDmTextbox();
+        if (!textbox) return false;
+        let handled = false;
+        try {
+            let pasteEvt;
+            try {
+                pasteEvt = new ClipboardEvent('paste', {
+                    bubbles: true,
+                    cancelable: true,
+                    composed: true,
+                    clipboardData: dt
+                });
+            } catch (_) {
+                pasteEvt = document.createEvent('Event');
+                pasteEvt.initEvent('paste', true, true);
+            }
+            if (!pasteEvt.clipboardData || !pasteEvt.clipboardData.files || pasteEvt.clipboardData.files.length === 0) {
+                try { Object.defineProperty(pasteEvt, 'clipboardData', { value: specDt, configurable: true }); } catch (_) {}
+            }
+            handled = !textbox.dispatchEvent(pasteEvt) || pasteEvt.defaultPrevented;
+        } catch (errPaste) {
+            debugWarn('[FocusGram DM] DOM paste fallback threw:', errPaste && errPaste.message);
+        }
+
+        const reactPaste = findReactOnPasteTarget(textbox);
+        if (reactPaste) {
+            try {
+                const synPaste = makeSyntheticReactDragEvent('paste', specDt, dt, reactPaste.el, textbox);
+                synPaste.clipboardData = specDt;
+                reactPaste.props.onPaste(synPaste);
+                if (synPaste.isDefaultPrevented()) handled = true;
+                debugWarn('[FocusGram DM] Invoked React onPaste on <' + reactPaste.el.tagName + '> defaultPrevented=' + synPaste.isDefaultPrevented());
+            } catch (errReactPaste) {
+                debugWarn('[FocusGram DM] React onPaste threw:', errReactPaste && errReactPaste.message);
+            }
+        }
+        return handled;
+    }
+
+    function findInstagramComposerFileInput() {
+        const composer = findDmComposerScope();
+        if (composer) {
+            const scoped = composer.querySelector('input[type="file"]:not(#fg-dm-hidden-file-input)');
+            if (scoped) return scoped;
+        }
+        const candidates = document.querySelectorAll('main input[type="file"]:not(#fg-dm-hidden-file-input), form input[type="file"]:not(#fg-dm-hidden-file-input), input[type="file"]:not(#fg-dm-hidden-file-input)');
+        for (let i = 0; i < candidates.length; i++) {
+            const c = candidates[i];
+            if (!c.closest('[role="dialog"]') && !c.closest('[data-pagelet*="story"]')) {
+                return c;
+            }
+        }
+        return null;
+    }
+
+    function findReactOnChangeHandler(inputEl) {
+        try {
+            const keys = Object.keys(inputEl);
+            let fiber = null;
+            for (let i = 0; i < keys.length; i++) {
+                if (keys[i].startsWith('__reactProps$')) {
+                    const p = inputEl[keys[i]];
+                    if (p && typeof p.onChange === 'function') return p.onChange;
+                } else if (!fiber && keys[i].startsWith('__reactFiber$')) {
+                    fiber = inputEl[keys[i]];
+                }
+            }
+            for (let step = 0; fiber && step < 8; step++, fiber = fiber.return) {
+                if (fiber.memoizedProps && typeof fiber.memoizedProps.onChange === 'function') {
+                    return fiber.memoizedProps.onChange;
+                }
+            }
+        } catch (_) {}
+        return null;
+    }
+
+    function tryInstagramComposerFileInput(dt, baseline) {
+        const igInput = findInstagramComposerFileInput();
+        if (!igInput || !dt || !dt.files || dt.files.length === 0) return false;
+        const origAccept = igInput.getAttribute('accept');
+        try {
+            if (origAccept !== '*/*') {
+                igInput.setAttribute('accept', '*/*');
+            }
+            // Prevent native_feel.js from cancelling our own fallback injection on igInput.
+            igInput.dataset.fgBypassNativeIntercept = '1';
+            igInput.files = dt.files;
+            igInput.dispatchEvent(new Event('input', { bubbles: true }));
+            const changeEvt = new Event('change', { bubbles: true });
+            igInput.dispatchEvent(changeEvt);
+            debugWarn('[FocusGram DM] Dispatched files to Instagram composer input[type="file"]');
+
+            setTimeout(function () {
+                if (!hasDmUiChanged(baseline)) {
+                    const reactOnChange = findReactOnChangeHandler(igInput);
+                    if (reactOnChange) {
+                        try {
+                            reactOnChange({
+                                type: 'change',
+                                bubbles: true,
+                                cancelable: false,
+                                defaultPrevented: false,
+                                target: igInput,
+                                currentTarget: igInput,
+                                nativeEvent: changeEvt,
+                                preventDefault: function () {},
+                                stopPropagation: function () {},
+                                persist: function () {},
+                                isDefaultPrevented: function () { return false; },
+                                isPropagationStopped: function () { return false; }
+                            });
+                            debugWarn('[FocusGram DM] Invoked React onChange directly on composer input[type="file"]');
+                        } catch (errReactChange) {
+                            debugWarn('[FocusGram DM] React onChange threw:', errReactChange && errReactChange.message);
+                        }
+                    }
+                }
+                setTimeout(function () {
+                    try { delete igInput.dataset.fgBypassNativeIntercept; } catch (_) {}
+                    try {
+                        if (origAccept) igInput.setAttribute('accept', origAccept);
+                        else igInput.removeAttribute('accept');
+                    } catch (_) {}
+                }, 250);
+            }, 120);
+            return true;
+        } catch (errInput) {
+            try { delete igInput.dataset.fgBypassNativeIntercept; } catch (_) {}
+            debugWarn('[FocusGram DM] Instagram input[type="file"] fallback threw:', errInput && errInput.message);
+            return false;
+        }
+    }
+
+    function dispatchDomAndFallbackSequence(dt, candidates, fallbackTarget) {
         const hitPointEl = (function () {
             try {
                 return document.elementFromPoint(Math.round(window.innerWidth / 2), Math.round(window.innerHeight * 0.45));
@@ -388,47 +612,14 @@
                 }
             }
 
-            if (!handled) {
-                try {
-                    const textbox = document.querySelector('main [role="textbox"], [role="textbox"], main textarea');
-                    if (textbox) {
-                        const pasteEvt = new ClipboardEvent('paste', {
-                            bubbles: true,
-                            cancelable: true,
-                            clipboardData: dt
-                        });
-                        handled = !textbox.dispatchEvent(pasteEvt) || pasteEvt.defaultPrevented;
-                        debugWarn('[FocusGram DM] Clipboard paste dispatch handled=' + handled);
-                    }
-                } catch (errPaste) {
-                    debugWarn('[FocusGram DM] Clipboard paste threw:', errPaste && errPaste.message);
-                }
-            }
-
-            if (!handled) {
-                try {
-                    const igInput = document.querySelector('main input[type="file"]:not(#fg-dm-hidden-file-input), form input[type="file"]:not(#fg-dm-hidden-file-input), input[type="file"]:not(#fg-dm-hidden-file-input)');
-                    if (igInput) {
-                        const inputDt = new DataTransfer();
-                        for (let i = 0; i < fileArray.length; i++) {
-                            inputDt.items.add(fileArray[i]);
-                        }
-                        igInput.files = inputDt.files;
-                        igInput.dispatchEvent(new Event('change', { bubbles: true }));
-                        debugWarn('[FocusGram DM] Mirrored ' + fileArray.length + ' file(s) to composer input[type="file"]');
-                    } else {
-                        debugWarn('[FocusGram DM] No composer input[type="file"] found for final fallback.');
-                    }
-                } catch (errInput) {
-                    debugWarn('[FocusGram DM] Composer input mirror threw:', errInput && errInput.message);
-                }
-            }
+            debugWarn('[FocusGram DM] Drag/drop fallback handled=' + handled);
         }, 65);
     }
 
     window.__fgDispatchDmDropFiles = function (fileList) {
         if (!fileList || !fileList.length) return;
         const fileArray = Array.from(fileList);
+
         const dt = new DataTransfer();
         for (let i = 0; i < fileArray.length; i++) {
             try { dt.items.add(fileArray[i]); } catch (_) {}
@@ -436,13 +627,34 @@
         const specDt = buildSpecDataTransfer(dt, fileArray);
         debugWarn('[FocusGram DM] Dispatching ' + fileArray.length + ' file(s): ' + fileArray.map(function (f) { return f.name + ' (' + (f.type || 'unknown') + ', ' + f.size + 'B)'; }).join(', '));
 
+        const baseline = snapshotDmUi();
         const candidates = findReactDropCandidates();
         const fallbackTarget = document.querySelector('main [role="grid"], div[role="main"], main') || document.body;
 
-        tryDirectReactDrop(candidates, specDt, dt, fallbackTarget, function (directInvoked) {
-            if (!directInvoked) {
-                dispatchDomAndFallbackSequence(dt, candidates, fallbackTarget, fileArray);
-            }
+        tryDirectReactDrop(candidates, specDt, dt, fallbackTarget, function (directInvoked, acceptedInMain) {
+            setTimeout(function () {
+                if (hasDmUiChanged(baseline)) {
+                    debugWarn('[FocusGram DM] React onDrop updated DM UI; skipping fallbacks.');
+                    return;
+                }
+                debugWarn('[FocusGram DM] React onDrop did not update DM UI (invoked=' + directInvoked + ', acceptedInMain=' + acceptedInMain + '); trying paste.');
+                tryPasteOnDmTextbox(dt, specDt);
+
+                setTimeout(function () {
+                    if (hasDmUiChanged(baseline)) {
+                        debugWarn('[FocusGram DM] Paste updated DM UI; skipping remaining fallbacks.');
+                        return;
+                    }
+                    debugWarn('[FocusGram DM] Paste did not update DM UI; trying Instagram composer input[type="file"].');
+                    tryInstagramComposerFileInput(dt, baseline);
+
+                    setTimeout(function () {
+                        if (!hasDmUiChanged(baseline)) {
+                            dispatchDomAndFallbackSequence(dt, candidates, fallbackTarget);
+                        }
+                    }, 280);
+                }, 220);
+            }, acceptedInMain ? 280 : 120);
         });
     };
 
@@ -458,6 +670,6 @@
         setTimeout(function () {
             try { target.value = ''; } catch (_) {}
             try { delete target.dataset.fgHandledChange; } catch (_) {}
-        }, 250);
+        }, 1500);
     }, true);
 })();

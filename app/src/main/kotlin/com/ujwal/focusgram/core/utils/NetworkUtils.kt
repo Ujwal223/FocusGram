@@ -17,6 +17,10 @@ object NetworkUtils {
     )
 
     private val URL_REGEX = Regex("""https?://[^\s<>"']+[^\s<>"'.,!?;:]""", RegexOption.IGNORE_CASE)
+    private val INSTAGRAM_SHARE_URL_REGEX = Regex(
+        """^https?://(?:www\.)?(?:instagram\.com|instagr\.am)/(?:p|reel|reels|stories)/""",
+        RegexOption.IGNORE_CASE
+    )
 
     fun isTrackingParam(name: String): Boolean {
         val lower = name.lowercase().trim()
@@ -38,6 +42,12 @@ object NetworkUtils {
 
         val base = withoutFragment.substringBefore('?')
         val queryString = withoutFragment.substringAfter('?')
+
+        // Instagram share URLs use query parameters for tracking. Strip the entire
+        // query on Instagram links so newly added tracking keys cannot leak through.
+        if (INSTAGRAM_SHARE_URL_REGEX.containsMatchIn(base)) {
+            return base + fragment
+        }
 
         val remainingParams = queryString.split('&').filter { param ->
             if (param.isBlank()) return@filter false
