@@ -78,6 +78,22 @@ object MediaDownloadHelper {
         val extension = if (isVideo) "mp4" else "jpg"
         var clean = rawFilename.trim()
 
+        // DM attachment names already encode the actual response format. Preserve
+        // them instead of rewriting PNG/WebP/GIF files as generic JPG downloads.
+        if (clean.startsWith("focusgram_dm_", ignoreCase = true) || clean.startsWith("dm_", ignoreCase = true)) {
+            val safeDmName = clean
+                .replace(Regex("[/\\\\:*?\"<>|\\r\\n]"), "_")
+                .trim()
+                .trim('.')
+                .take(120)
+                .ifBlank { "focusgram_dm_file" }
+            return if (safeDmName.substringAfterLast('.', "").matches(Regex("[a-zA-Z0-9]{1,8}"))) {
+                safeDmName
+            } else {
+                "$safeDmName.$extension"
+            }
+        }
+
         if (clean.endsWith(".mp4", ignoreCase = true) || clean.endsWith(".jpg", ignoreCase = true) ||
             clean.endsWith(".jpeg", ignoreCase = true) || clean.endsWith(".png", ignoreCase = true)
         ) {

@@ -5687,7 +5687,23 @@
 
     function isDmThreadPath(path) {
         const p = (path || window.location.pathname || '').toLowerCase();
-        return p.startsWith('/direct/t/') || p.startsWith('/direct/threads/');
+        if (p.startsWith('/direct/t/') || p.startsWith('/direct/threads/')) return true;
+
+        // Instagram's split-view DM UI keeps an open conversation at
+        // /direct/inbox/ instead of navigating to /direct/t/<thread-id>/.
+        // The active conversation may expose media semantics without wrapping
+        // every message in an article, especially for voice players and modals.
+        const normalizedPath = p.replace(/\/+$/, '') || '/';
+        if (normalizedPath !== '/direct/inbox') return false;
+        if (document.querySelector('[aria-roledescription="message"], [role="article"]')) return true;
+
+        const hasVoiceMessage = Array.from(document.querySelectorAll('[role="button"][aria-labelledby]'))
+            .some((button) => /\bvoice message\b/i.test(button.textContent || '') &&
+                !!button.querySelector('svg[aria-label*="Waveform"], [role="slider"][aria-label="Audio progress bar"]'));
+        if (hasVoiceMessage) return true;
+
+        return Array.from(document.querySelectorAll('[role="dialog"][aria-modal="true"] img'))
+            .some((img) => !!findExpandedDmImageDialog(img));
     }
 
     function createPaperclipSvg() {
@@ -5774,11 +5790,14 @@
         if (!/\.[a-z0-9]{1,8}$/i.test(filename)) {
             return filename + '.' + ext;
         }
-        if (cleanMime === 'image/gif' && !/\.gif$/i.test(filename)) {
-            return filename.replace(/\.[a-z0-9]{1,8}$/i, '.gif');
-        }
-        if (cleanMime.startsWith('audio/') && /\.(bin|tmp|mp4)$/i.test(filename) && ext !== 'mp4') {
-            return filename.replace(/\.[a-z0-9]{1,8}$/i, '.' + ext);
+        // DM media can be served in a different container than its visual label
+        // (for example, looping GIFs are commonly MP4 videos). Keep the bytes and
+        // saved extension aligned with the actual response MIME type.
+        if (cleanMime.startsWith('image/') || cleanMime.startsWith('video/') || cleanMime.startsWith('audio/')) {
+            const currentExt = filename.match(/\.([a-z0-9]{1,8})$/i)?.[1]?.toLowerCase();
+            if (currentExt !== ext) {
+                return filename.replace(/\.[a-z0-9]{1,8}$/i, '.' + ext);
+            }
         }
         return filename;
     }
@@ -5810,11 +5829,17 @@
 
     function sendDmDownloadToNative(url, filename) {
         try {
+            if (/^https?:/i.test(url || '')) {
+                // Let Android download remote media from its URL instead of
+                // copying the media bytes into a WebExtension message.
+                window.location.assign(
+                    'focusgram-download://dm?url=' + encodeURIComponent(url) +
+                    '&filename=' + encodeURIComponent(filename || '')
+                );
+                return true;
+            }
             if (typeof browser !== 'undefined' && browser.runtime &&
                 (browser.runtime.sendNativeMessage || browser.runtime.sendMessage)) {
-                // Use the same native bridge as the other download controls. Sending
-                // this through the background listener used to report success before
-                // its asynchronous native-port forward had actually been accepted.
                 postToNative({
                     action: 'downloadMedia',
                     url: url || '',
@@ -5824,16 +5849,6 @@
             }
         } catch (_) {}
         return false;
-    }
-
-    function extractFilenameFromDisposition(disposition) {
-        if (!disposition) return '';
-        const utf8 = disposition.match(/filename\*=\s*(?:UTF-8|utf-8)''([^;\r\n]+)/i);
-        if (utf8 && utf8[1]) {
-            try { return decodeURIComponent(utf8[1].trim().replace(/^["']|["']$/g, '')); } catch (_) {}
-        }
-        const plain = disposition.match(/filename="?([^";\r\n]+)"?/i);
-        return (plain && plain[1]) ? plain[1].trim() : '';
     }
 
     async function fetchDmBlobWithFallback(rawUrl) {
@@ -5873,40 +5888,36 @@
             return;
         }
 
-        // Try authenticated fetch (carries GeckoView cookies/CORS) -> stream data URI for <=20MB files
+        if (/^https?:/i.test(rawUrl)) {
+            sendDmDownloadToNative(rawUrl, filename);
+            return;
+        }
+
+        // Gecko-owned blob/data URLs cannot be opened by Android DownloadManager.
+        // Keep the native-message route for small in-memory media only; avoid
+        // silently sending oversized base64 payloads through WebExtension IPC.
         try {
             const resp = await fetchDmBlobWithFallback(rawUrl);
             if (resp && resp.ok) {
-                const cdName = extractFilenameFromDisposition(resp.headers.get('content-disposition'));
-                if (cdName) filename = cdName;
                 const blob = await resp.blob();
-                if (blob && blob.size > 0) {
-                    filename = applyMimeExtensionIfMissing(filename, blob.type || resp.headers.get('content-type'));
-                    if (blob.size <= 20 * 1024 * 1024) {
-                        const dataUrl = await new Promise((resolve, reject) => {
-                            const reader = new FileReader();
-                            reader.onload = () => resolve(reader.result);
-                            reader.onerror = () => reject(new Error('FileReader failed'));
-                            reader.readAsDataURL(blob);
-                        });
-                        if (typeof dataUrl === 'string' && sendDmDownloadToNative(dataUrl, filename)) {
-                            return;
-                        }
-                    }
+                if (blob && blob.size > 0 && blob.size <= 512 * 1024) {
+                    const mimeType = blob.type || resp.headers.get('content-type');
+                    filename = applyMimeExtensionIfMissing(filename, mimeType);
+                    const dataUrl = await new Promise((resolve, reject) => {
+                        const reader = new FileReader();
+                        reader.onload = () => resolve(reader.result);
+                        reader.onerror = () => reject(new Error('FileReader failed'));
+                        reader.readAsDataURL(blob);
+                    });
+                    if (typeof dataUrl === 'string' && sendDmDownloadToNative(dataUrl, filename)) return;
                 }
             }
         } catch (_) {}
-
-        // Only lookaside/fbsbx links trigger external attachment download via navigation;
-        // CDN media URLs must go straight to native download to avoid navigating away from the chat.
-        const lower = rawUrl.toLowerCase();
-        if (/^https?:/i.test(rawUrl) && (lower.includes('fbsbx.com') || lower.includes('lookaside.'))) {
-            window.location.assign(rawUrl);
-        } else if (/^https?:/i.test(rawUrl)) {
-            sendDmDownloadToNative(rawUrl, filename);
-        } else {
-            postToNative({ action: 'downloadMedia', url: '', error: 'Could not download DM media' });
-        }
+        postToNative({
+            action: 'downloadMedia',
+            url: '',
+            error: 'Could not download this DM media'
+        });
     }
 
     const DM_SIZE_EXT_BADGE_RE = /\b\d+(?:\.\d+)?\s*(?:bytes?|B|KB|MB|GB)\s*[·•|-]\s*([a-z0-9]{1,8})\b/i;
@@ -6020,7 +6031,7 @@
                     if (hit) return hit;
                 }
             } catch (_) {}
-            if (cur.getAttribute && (cur.getAttribute('role') === 'row' || cur.getAttribute('role') === 'listitem')) break;
+            if (cur.matches && cur.matches('[aria-roledescription="message"], [role="article"], [role="row"], [role="listitem"]')) break;
         }
         return '';
     }
@@ -6043,8 +6054,8 @@
             const fiberVid = extractDmMediaUrlFromFiber(el, 'video');
             return fiberVid || domVid;
         }
-        const row = el.closest('[role="row"], [role="listitem"]') || el;
-        const audioEl = (el.tagName === 'AUDIO') ? el : row.querySelector('audio');
+        const message = findDmMessageContainer(el) || el;
+        const audioEl = (el.tagName === 'AUDIO') ? el : message.querySelector('audio');
         if (audioEl) {
             const sourceEl = audioEl.querySelector('source');
             const domAudio = audioEl.currentSrc || audioEl.getAttribute('src') || (sourceEl && (sourceEl.src || sourceEl.getAttribute('src'))) || '';
@@ -6087,11 +6098,13 @@
             if (lowerUrl.includes('.webm') || lowerUrl.includes('.weba')) return 'dm_voice_' + (Date.now() % 100000) + '.weba';
             return 'dm_voice_' + (Date.now() % 100000) + '.m4a';
         }
+        if (el.tagName === 'VIDEO' || mediaKind === 'video') {
+            // Looping GIF-like DM clips are MP4 containers; save the original
+            // format rather than labeling MP4 bytes as an image/gif.
+            return 'Focusgram_dm_video_' + (Date.now() % 100000) + '.mp4';
+        }
         if (mediaKind === 'gif' || lowerUrl.includes('.gif') || lowerUrl.includes('giphy')) {
             return 'dm_gif_' + (Date.now() % 100000) + '.gif';
-        }
-        if (mediaKind === 'video' || el.tagName === 'VIDEO') {
-            return 'Focusgram_dm_video_' + (Date.now() % 100000) + '.mp4';
         }
         if (mediaKind === 'image' || el.tagName === 'IMG') {
             if (lowerUrl.includes('.png')) return 'Focusgram_dm_image_' + (Date.now() % 100000) + '.png';
@@ -6110,7 +6123,7 @@
         try {
             let cur = el.parentElement;
             for (let depth = 0; cur && depth < 6; depth++) {
-                if (cur === document.body || cur.tagName === 'MAIN' || cur.getAttribute('role') === 'row' || cur.getAttribute('role') === 'listitem') {
+                if (cur === document.body || cur.tagName === 'MAIN' || cur.matches('[aria-roledescription="message"], [role="article"], [role="row"], [role="listitem"]')) {
                     break;
                 }
                 const txt = (cur.textContent || '').trim();
@@ -6122,11 +6135,38 @@
         } catch (_) {}
     }
 
+    function findDmMessageContainer(el) {
+        if (!el || typeof el.closest !== 'function') return null;
+        const message = el.closest('[aria-roledescription="message"], [role="article"], [role="row"], [role="listitem"]');
+        if (message) return message;
+        const labelledVoice = el.closest('[role="button"][aria-labelledby]');
+        return labelledVoice && /\b(?:voice|audio) message\b/i.test(labelledVoice.textContent || '')
+            ? labelledVoice
+            : null;
+    }
+
+    function findExpandedDmImageDialog(img) {
+        const dialog = img && img.closest('[role="dialog"][aria-modal="true"]');
+        if (!dialog || dialog.querySelectorAll('img').length !== 1) return null;
+        const rect = img.getBoundingClientRect();
+        if (rect.width < 160 || rect.height < 160) return null;
+        const src = img.currentSrc || img.getAttribute('src') || '';
+        try {
+            const host = new URL(src, window.location.origin).hostname.toLowerCase();
+            if (!host.endsWith('.fbcdn.net') && !host.endsWith('.cdninstagram.com')) return null;
+        } catch (_) {
+            return null;
+        }
+        return dialog;
+    }
+
     function isDmVisualImage(img) {
         if (!img || img.tagName !== 'IMG') return false;
-        const row = img.closest('[role="row"], [role="listitem"]');
-        if (!row) return false;
-        if (img.closest('[data-fg-dm-composer], [role="dialog"], nav, header, [data-testid="user-avatar"]')) return false;
+        const message = findDmMessageContainer(img);
+        const expandedDialog = findExpandedDmImageDialog(img);
+        if (!message && !expandedDialog) return false;
+        if (img.closest('[data-fg-dm-composer], nav, header, [data-testid="user-avatar"]')) return false;
+        if (img.closest('[role="dialog"]') && !expandedDialog) return false;
         const rect = img.getBoundingClientRect();
         if (rect.width < 56 || rect.height < 56) return false;
         const alt = (img.getAttribute('alt') || '').toLowerCase();
@@ -6144,20 +6184,23 @@
     function isDmVoiceMessageControl(btn) {
         if (!btn) return false;
         if (btn.closest('[data-fg-dm-composer], [role="dialog"], nav, header, [data-fg-dm-file-dl]')) return false;
-        const row = btn.closest('[role="row"], [role="listitem"]');
-        if (!row) return false;
+        const message = findDmMessageContainer(btn);
+        if (!message) return false;
         const aria = (btn.getAttribute('aria-label') || '').toLowerCase();
         const svgAria = (btn.querySelector('svg[aria-label]')?.getAttribute('aria-label') || '').toLowerCase();
         const label = aria || svgAria;
-        if (!/play|pause|voice|audio/i.test(label)) return false;
-        const bubble = btn.closest('[role="group"], [role="presentation"], div') || row;
-        if (bubble.querySelector('video') || row.querySelector('video')) return false;
-        const imgs = row.querySelectorAll('img');
+        const messageText = (message.textContent || '').trim();
+        const hasWaveform = Array.from(message.querySelectorAll('svg[aria-label]'))
+            .some((svg) => /waveform.*audio|audio.*waveform/i.test(svg.getAttribute('aria-label') || ''));
+        const hasAudioProgress = !!message.querySelector('[role="slider"][aria-label="Audio progress bar"]');
+        const voiceMarker = /\b(?:voice|audio) message\b/i.test(messageText) || hasWaveform || hasAudioProgress;
+        if (!voiceMarker || (!/play|pause|voice|audio/i.test(label) && !hasAudioProgress)) return false;
+        if (message.querySelector('video')) return false;
+        const imgs = message.querySelectorAll('img');
         for (let i = 0; i < imgs.length; i++) {
             if (isDmVisualImage(imgs[i])) return false;
         }
-        const rowText = (row.textContent || '').trim();
-        return !!row.querySelector('audio') || /\b\d{1,2}:\d{2}\b/.test(rowText) || /voice|audio/i.test(label);
+        return !!message.querySelector('audio') || voiceMarker;
     }
 
     function createAndAttachDmDownloadBtn(el, mediaKind, overlayMode, resolveFn) {
@@ -6242,19 +6285,26 @@
         }
 
         // 2. DM videos and looping MP4 GIFs
-        const videoCandidates = container.querySelectorAll('video');
+        const videoCandidates = document.querySelectorAll('[aria-roledescription="message"] video, [role="article"] video, [role="row"] video, [role="listitem"] video');
         for (let i = 0; i < videoCandidates.length; i++) {
             const video = videoCandidates[i];
             if (video.dataset.fgDmDlBound === '1') continue;
             if (video.closest('[data-fg-dm-composer], [role="dialog"], nav')) continue;
-            const row = video.closest('[role="row"], [role="listitem"]');
-            if (!row) continue;
+            const message = findDmMessageContainer(video);
+            if (!message) continue;
             const rect = video.getBoundingClientRect();
             if (rect.width < 40 || rect.height < 40) continue;
 
             const url = resolveDmElementMediaUrl(video, 'video');
             if (!url) continue;
-            const isGifVideo = !!(video.loop && video.muted && !video.controls);
+            const videoAriaLabel = (video.getAttribute('aria-label') || '').trim().toLowerCase();
+            const videoLabel = [
+                videoAriaLabel,
+                video.closest('[role="button"]')?.getAttribute('aria-label') || '',
+                message.textContent || ''
+            ].join(' ').toLowerCase();
+            const isGifVideo = !!(video.loop && !video.controls &&
+                (video.muted || videoAriaLabel === 'gif' || /\bgif\b/.test(videoLabel)));
             const kind = isGifVideo ? 'gif' : 'video';
             createAndAttachDmDownloadBtn(video, kind, true, () => {
                 const freshUrl = resolveDmElementMediaUrl(video, 'video') || url;
@@ -6263,14 +6313,14 @@
         }
 
         // 3. DM images and GIFs
-        const imgCandidates = container.querySelectorAll('img');
+        const imgCandidates = document.querySelectorAll('[aria-roledescription="message"] img, [role="article"] img, [role="row"] img, [role="listitem"] img, [role="dialog"][aria-modal="true"] img');
         for (let i = 0; i < imgCandidates.length; i++) {
             const img = imgCandidates[i];
             if (img.dataset.fgDmDlBound === '1') continue;
             if (!isDmVisualImage(img)) continue;
-            const row = img.closest('[role="row"], [role="listitem"]');
-            if (row && row.querySelector('video')) {
-                const vidRect = row.querySelector('video').getBoundingClientRect();
+            const message = findDmMessageContainer(img);
+            if (message && message.querySelector('video')) {
+                const vidRect = message.querySelector('video').getBoundingClientRect();
                 const imgRect = img.getBoundingClientRect();
                 if (Math.abs(vidRect.width - imgRect.width) < 16 && Math.abs(vidRect.height - imgRect.height) < 16) {
                     continue;
@@ -6288,22 +6338,22 @@
         }
 
         // 4. DM voice messages (<audio> tags or voice player controls)
-        const audioCandidates = container.querySelectorAll('audio');
+        const audioCandidates = document.querySelectorAll('[aria-roledescription="message"] audio, [role="article"] audio, [role="row"] audio, [role="listitem"] audio');
         for (let i = 0; i < audioCandidates.length; i++) {
             const audio = audioCandidates[i];
             if (audio.dataset.fgDmDlBound === '1') continue;
             if (audio.closest('[data-fg-dm-composer], [role="dialog"], nav')) continue;
-            const row = audio.closest('[role="row"], [role="listitem"]');
-            if (!row || row.dataset.fgDmVoiceBound === '1') continue;
+            const message = findDmMessageContainer(audio);
+            if (!message || message.dataset.fgDmVoiceBound === '1') continue;
 
             const rect = audio.getBoundingClientRect();
             const anchorTarget = (rect.width >= 20 && rect.height >= 20)
                 ? audio
-                : (row.querySelector('[role="button"], button') || audio);
+                : (message.querySelector('[role="button"], button') || audio);
             const url = resolveDmElementMediaUrl(audio, 'audio');
             if (!url && anchorTarget === audio) continue;
 
-            row.dataset.fgDmVoiceBound = '1';
+            message.dataset.fgDmVoiceBound = '1';
             audio.dataset.fgDmDlBound = '1';
             createAndAttachDmDownloadBtn(anchorTarget, 'voice message', false, () => {
                 const freshUrl = resolveDmElementMediaUrl(audio, 'audio') || resolveDmElementMediaUrl(anchorTarget, 'audio') || url;
@@ -6311,15 +6361,15 @@
             });
         }
 
-        const voiceButtons = container.querySelectorAll('[role="row"] [role="button"], [role="listitem"] [role="button"], [role="row"] button, [role="listitem"] button');
+        const voiceButtons = document.querySelectorAll('[aria-roledescription="message"] [role="button"], [role="article"] [role="button"], [role="row"] [role="button"], [role="listitem"] [role="button"], [aria-roledescription="message"] button, [role="article"] button, [role="row"] button, [role="listitem"] button, [role="button"][aria-labelledby], [role="button"][aria-labelledby] [role="button"]');
         for (let i = 0; i < voiceButtons.length; i++) {
             const btn = voiceButtons[i];
             if (btn.dataset.fgDmDlBound === '1') continue;
-            const row = btn.closest('[role="row"], [role="listitem"]');
-            if (!row || row.dataset.fgDmVoiceBound === '1' || row.querySelector('[data-fg-dm-file-dl="1"]')) continue;
+            const message = findDmMessageContainer(btn);
+            if (!message || message.dataset.fgDmVoiceBound === '1' || message.querySelector('[data-fg-dm-file-dl="1"]')) continue;
             if (!isDmVoiceMessageControl(btn)) continue;
 
-            row.dataset.fgDmVoiceBound = '1';
+            message.dataset.fgDmVoiceBound = '1';
             createAndAttachDmDownloadBtn(btn, 'voice message', false, () => {
                 const freshUrl = resolveDmElementMediaUrl(btn, 'audio');
                 return { url: freshUrl, filename: inferDmAttachmentFilename(btn, freshUrl, 'audio') };
@@ -6327,7 +6377,7 @@
         }
 
         // Also wrap non-anchor DM file cards (e.g. "11.1 MB · pdf") so long filenames wrap within viewport.
-        const cardButtons = container.querySelectorAll('[role="row"] [role="button"], [role="listitem"] [role="button"]');
+        const cardButtons = document.querySelectorAll('[aria-roledescription="message"] [role="button"], [role="article"] [role="button"], [role="row"] [role="button"], [role="listitem"] [role="button"]');
         for (let i = 0; i < cardButtons.length; i++) {
             const cardBtn = cardButtons[i];
             if (cardBtn.closest('[data-fg-dm-composer], [role="dialog"], nav')) continue;

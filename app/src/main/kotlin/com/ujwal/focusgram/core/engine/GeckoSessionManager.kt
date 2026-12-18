@@ -80,6 +80,7 @@ class GeckoSessionManager(private val runtime: GeckoRuntime) {
     private var isOpen = false
     private var isForeground = true
     private var needsReloadAfterKill = false
+    private var lastRequestedUri: String? = null
     var isAuthenticated: Boolean = true
         private set
 
@@ -263,6 +264,9 @@ class GeckoSessionManager(private val runtime: GeckoRuntime) {
             session.open(runtime)
             isOpen = true
             session.setActive(true)
+            lastRequestedUri = initialUrl
+            _isLoading.value = !initialUrl.startsWith("about:")
+            _progress.value = if (_isLoading.value) 5 else 0
             if (!initialUrl.startsWith("about:") && !com.ujwal.focusgram.core.utils.NetworkUtils.isNetworkAvailable(com.ujwal.focusgram.FocusGramApp.instance)) {
                 _hasNetworkError.value = true
             }
@@ -281,6 +285,11 @@ class GeckoSessionManager(private val runtime: GeckoRuntime) {
         if (!isOpen || !session.isOpen) {
             isOpen = false
             openSession(initialUrl, cookieHeader)
+        } else if (lastRequestedUri == initialUrl && _isLoading.value) {
+            // Application startup already opened this session and began loading the
+            // exact route. The shell may arrive later; attaching the view must not
+            // restart a slow mobile-network request.
+            session.setActive(true)
         } else {
             loadUri(initialUrl, cookieHeader)
         }
@@ -335,6 +344,7 @@ class GeckoSessionManager(private val runtime: GeckoRuntime) {
     }
 
     fun loadUri(uri: String, cookieHeader: String? = null) {
+        lastRequestedUri = uri
         _currentUrl.value = uri
         if (!isOpen || !session.isOpen) {
             session.open(runtime)

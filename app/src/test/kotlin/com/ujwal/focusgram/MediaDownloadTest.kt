@@ -36,6 +36,13 @@ class MediaDownloadTest {
         assertEquals("@Focusgram - Focusgram.mp4", MediaDownloadHelper.formatTargetFilename("", true))
         assertEquals("@Focusgram - Focusgram.jpg", MediaDownloadHelper.formatTargetFilename("Focusgram", false))
 
+        // DM attachments must retain their MIME-derived image/video extension.
+        assertEquals("Focusgram_dm_image_123.png", MediaDownloadHelper.formatTargetFilename("Focusgram_dm_image_123.png", false))
+        assertEquals("Focusgram_dm_image_124.webp", MediaDownloadHelper.formatTargetFilename("Focusgram_dm_image_124.webp", false))
+        assertEquals("Focusgram_dm_video_125.mp4", MediaDownloadHelper.formatTargetFilename("Focusgram_dm_video_125.mp4", true))
+        assertEquals("dm_gif_126.gif", MediaDownloadHelper.formatTargetFilename("dm_gif_126.gif", false))
+        assertEquals("focusgram_dm_file.mp4", MediaDownloadHelper.formatTargetFilename("focusgram_dm_file", true))
+
         // Slide suffixes
         assertEquals("@nasa - Focusgram_3.jpg", MediaDownloadHelper.formatTargetFilename("@nasa - Focusgram_3.jpg", false))
         assertEquals("@nasa - Focusgram_1.mp4", MediaDownloadHelper.formatTargetFilename("@nasa_1.mp4", true))

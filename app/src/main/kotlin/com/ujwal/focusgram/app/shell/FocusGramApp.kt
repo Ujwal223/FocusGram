@@ -189,7 +189,6 @@ fun FocusGramApp() {
     val trackedFollowTargets by followTrackerRepository.observeTargets().collectAsState(initial = emptyList())
 
     val geckoManager = remember { GeckoRuntimeManager.getInstance(context) }
-    val runtime = geckoManager.runtime
     val extensionManager = geckoManager.extensionManager
     val reelHistory = remember {
         geckoManager.reelHistory.apply {
@@ -201,7 +200,7 @@ fun FocusGramApp() {
     val reelsWatchedSessionCount by reelHistory.sessionCount.collectAsState()
     val userScriptManager = remember { UserScriptManager(context) }
     val sessionManager = remember {
-        GeckoSessionManager(runtime).apply {
+        geckoManager.sessionManager.apply {
             this.userScriptManager = userScriptManager
             this.extensionManager = extensionManager
             attachDownloadResponseHandler(context)

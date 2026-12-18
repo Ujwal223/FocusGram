@@ -17,6 +17,7 @@ class GeckoRuntimeManager private constructor(context: Context) {
     val runtime: GeckoRuntime
     val extensionManager: ExtensionManager
     val reelHistory: com.ujwal.focusgram.features.history.ReelHistory
+    val sessionManager: GeckoSessionManager
 
     init {
         val appContext = context.applicationContext
@@ -51,6 +52,7 @@ class GeckoRuntimeManager private constructor(context: Context) {
             file = java.io.File(appContext.filesDir, "reel_history.json"),
             minRewatchIntervalMs = 30_000L
         )
+        sessionManager = GeckoSessionManager(runtime)
 
         runtime.webExtensionController
             .ensureBuiltIn("resource://android/assets/reellock/", "reellock@focusgram.app")

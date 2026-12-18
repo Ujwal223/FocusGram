@@ -1759,8 +1759,8 @@ private fun ExtrasSubpage(
                 }
 
                 IOSSettingsRow(
-                    title = "Extended DM File Uploads",
-                    subtitle = "Upload documents, audio, fonts, e-books, code & archives in DMs",
+                    title = "Extended DM File Uploads & Downloads",
+                    subtitle = "Upload & download documents, fonts, e-books, code, archives & more in DMs",
                     icon = Icons.Default.Edit,
                     iconBgColor = IOSTeal,
                     checked = settings.dmExtendedFileUploadEnabled,
@@ -1887,7 +1887,7 @@ private fun ExtrasSubpage(
 
                 IOSSettingsRow(
                     title = "Instagram Account Settings",
-                    subtitle = "Open official Instagram preferences inside webview",
+                    subtitle = "Open official Instagram settings",
                     icon = Icons.Default.Settings,
                     iconBgColor = IOSPurple,
                     onClick = {

@@ -479,6 +479,32 @@ class FeatureEnhancementsAndFixesTest {
             contentEngineJs.contains("isDmVoiceMessageControl") &&
             contentEngineJs.contains("extractDmMediaUrlFromFiber") &&
             contentEngineJs.contains("fetchDmBlobWithFallback"))
+        val dmDownloadFunctionStart = contentEngineJs.indexOf("async function downloadDmAttachment")
+        val dmHttpHandoffIndex = contentEngineJs.indexOf("if (/^https?:/i.test(rawUrl))", dmDownloadFunctionStart)
+        val dmBlobFallbackIndex = contentEngineJs.indexOf("fetchDmBlobWithFallback(rawUrl)", dmDownloadFunctionStart)
+        assertTrue("HTTP DM media must use the native download scheme before any blob conversion",
+            contentEngineJs.contains("focusgram-download://dm?url=") &&
+            dmHttpHandoffIndex >= 0 && dmBlobFallbackIndex > dmHttpHandoffIndex)
+        assertTrue("DM download filenames must follow the actual media MIME type, including MP4-backed GIFs",
+            contentEngineJs.contains("currentExt !== ext") &&
+            contentEngineJs.contains("if (el.tagName === 'VIDEO' || mediaKind === 'video')"))
+        assertTrue("DM media detection must support article/message containers and GIF-labeled looping video",
+            contentEngineJs.contains("function findDmMessageContainer") &&
+            contentEngineJs.contains("[aria-roledescription=\"message\"], [role=\"article\"]") &&
+            contentEngineJs.contains("videoAriaLabel === 'gif'") &&
+            contentEngineJs.contains("/\\bgif\\b/.test(videoLabel)"))
+        assertTrue("Expanded DM image dialogs and waveform-based voice messages must be downloadable",
+            contentEngineJs.contains("function findExpandedDmImageDialog") &&
+            contentEngineJs.contains("[role=\"dialog\"][aria-modal=\"true\"] img") &&
+            contentEngineJs.contains("hasWaveform") &&
+            contentEngineJs.contains("Audio progress bar"))
+        assertTrue("DM media scans must include portaled content outside the main element",
+            contentEngineJs.contains("document.querySelectorAll('[aria-roledescription=\"message\"] video") &&
+            contentEngineJs.contains("[role=\"dialog\"][aria-modal=\"true\"] img"))
+        assertTrue("The split-view /direct/inbox/ route must activate DM controls when a thread is open",
+            contentEngineJs.contains("normalizedPath !== '/direct/inbox'") &&
+            contentEngineJs.contains("voice message\\b/i.test(button.textContent") &&
+            contentEngineJs.contains("findExpandedDmImageDialog(img)"))
 
         val sessionManagerKt = getFile("src/main/kotlin/com/ujwal/focusgram/core/engine/GeckoSessionManager.kt").readText()
         assertTrue("GeckoSessionManager must recover killed or crashed child sessions",
@@ -496,5 +522,26 @@ class FeatureEnhancementsAndFixesTest {
         assertTrue("Background DM headless session must be isolated from foreground auth/navigation state",
             extensionManagerKt.contains("BACKGROUND_DM_ALLOWED_ACTIONS") &&
             dmServiceKt.contains("isBackgroundDmSession = true"))
+    }
+
+    @Test
+    fun testGeckoStartupPreloadingAndDuplicateLoadAvoidance() {
+        val applicationFile = getFile("src/main/kotlin/com/ujwal/focusgram/app/FocusGramApp.kt").readText()
+        assertTrue("Application startup must preload the configured Instagram route",
+            applicationFile.contains("sessionManager.openAndLoad(initialUrl)"))
+
+        val runtimeManagerFile = getFile("src/main/kotlin/com/ujwal/focusgram/core/engine/GeckoRuntimeManager.kt").readText()
+        assertTrue("RuntimeManager must own one reusable primary session",
+            runtimeManagerFile.contains("val sessionManager: GeckoSessionManager") &&
+                runtimeManagerFile.contains("sessionManager = GeckoSessionManager(runtime)"))
+
+        val shellFile = getFile("src/main/kotlin/com/ujwal/focusgram/app/shell/FocusGramApp.kt").readText()
+        assertTrue("Visible shell must reuse the prewarmed primary session",
+            shellFile.contains("geckoManager.sessionManager"))
+
+        val sessionManagerFile = getFile("src/main/kotlin/com/ujwal/focusgram/core/engine/GeckoSessionManager.kt").readText()
+        assertTrue("Shell load must avoid restarting a startup request already in progress",
+            sessionManagerFile.contains("lastRequestedUri == initialUrl && _isLoading.value") &&
+                sessionManagerFile.contains("session.setActive(true)"))
     }
 }
