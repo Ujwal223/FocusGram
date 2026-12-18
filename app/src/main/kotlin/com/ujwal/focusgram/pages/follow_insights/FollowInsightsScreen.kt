@@ -101,6 +101,7 @@ fun FollowInsightsScreen(
     onBack: () -> Unit,
     onOpenFollowList: (username: String, listType: FollowListType) -> Unit,
     onOpenReport: (FollowDiffResult) -> Unit,
+    onWatchAdWithReward: ((suspend () -> Unit) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     BackHandler { onBack() }
@@ -123,13 +124,19 @@ fun FollowInsightsScreen(
         } else {
             inputError = null
             keyboardController?.hide()
-            scope.launch {
+            val addAction: suspend () -> Unit = {
                 if (!settings.followTrackerEnabled) {
                     settingsRepository.setFollowTrackerEnabled(true)
                 }
                 repository.ensureTracked(clean, selectedType)
                 usernameInput = ""
                 onOpenFollowList(clean, selectedType)
+            }
+
+            if (targets.isEmpty() && onWatchAdWithReward != null) {
+                onWatchAdWithReward(addAction)
+            } else {
+                scope.launch { addAction() }
             }
         }
     }
@@ -161,7 +168,13 @@ fun FollowInsightsScreen(
                         iconBgColor = IOSBlue,
                         checked = settings.followTrackerEnabled,
                         onCheckedChange = { enabled ->
-                            scope.launch { settingsRepository.setFollowTrackerEnabled(enabled) }
+                            if (enabled && onWatchAdWithReward != null) {
+                                onWatchAdWithReward {
+                                    settingsRepository.setFollowTrackerEnabled(true)
+                                }
+                            } else {
+                                scope.launch { settingsRepository.setFollowTrackerEnabled(enabled) }
+                            }
                         },
                         showDivider = false
                     )
@@ -194,7 +207,7 @@ fun FollowInsightsScreen(
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                text = "• Enter your own Instagram username below to track your own followers or following (FocusGram does not read or know your logged-in username).",
+                                text = "• Enter an Instagram username (Without @) below to track followers or following (Including your own.).",
                                 color = IOSTextSecondary,
                                 fontSize = 12.sp,
                                 lineHeight = 16.sp
@@ -206,7 +219,7 @@ fun FollowInsightsScreen(
                                 lineHeight = 16.sp
                             )
                             Text(
-                                text = "• 100% on-device: snapshots are saved by immutable account IDs (so username changes won't cause false alerts) only when you open a list, scroll to the bottom, and tap Done.",
+                                text = "• 100% on-device & username changes won't cause false alerts.",
                                 color = IOSTextSecondary,
                                 fontSize = 12.sp,
                                 lineHeight = 16.sp

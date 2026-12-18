@@ -151,9 +151,9 @@ class UpdateCheckerService(
     private fun getCurrentVersionName(): String {
         return try {
             val pInfo = context.packageManager.getPackageInfo(context.packageName, 0)
-            pInfo.versionName ?: "3.0.0"
+            pInfo.versionName ?: "3.1.0"
         } catch (_: Exception) {
-            "3.0.0"
+            "3.1.0"
         }
     }
 }

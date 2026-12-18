@@ -201,9 +201,11 @@ class GeckoSessionManager(private val runtime: GeckoRuntime) {
             override fun onPageStart(session: GeckoSession, url: String) {
                 Log.d(TAG, "Page started loading")
                 if (!url.startsWith("focusgram-download:") && !url.startsWith("focusgram-clipboard:") && !url.startsWith("javascript:")) {
-                    _isLoading.value = true
+                    val lowerUrl = url.lowercase()
+                    val isStoriesRoute = lowerUrl.contains("/stories/") || lowerUrl.endsWith("/stories") || lowerUrl.contains("/stories?")
+                    _isLoading.value = !isStoriesRoute
                     _currentUrl.value = url
-                    _progress.value = 10
+                    _progress.value = if (isStoriesRoute) 100 else 10
                     _hasNetworkError.value = false
                 }
             }
@@ -391,6 +393,11 @@ class GeckoSessionManager(private val runtime: GeckoRuntime) {
         if (!url.startsWith("javascript:")) {
             _currentUrl.value = url
             _islandMode.value = IslandMode.fromUrl(url)
+            val lowerUrl = url.lowercase()
+            if (lowerUrl.contains("/stories/") || lowerUrl.endsWith("/stories") || lowerUrl.contains("/stories?")) {
+                _isLoading.value = false
+                _progress.value = 100
+            }
         }
     }
 

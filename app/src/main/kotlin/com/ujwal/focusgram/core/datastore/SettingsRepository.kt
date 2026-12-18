@@ -68,7 +68,11 @@ class SettingsRepository(private val context: Context) {
             appLockEnabled = prefs[KEY_APP_LOCK_ENABLED] ?: false,
             biometricEnabled = prefs[KEY_BIOMETRIC_ENABLED] ?: false,
             autoLockOnBackground = prefs[KEY_AUTO_LOCK_BACKGROUND] ?: true,
-            isFirstRun = prefs[KEY_IS_FIRST_RUN] ?: true,
+            isFirstRun = prefs[KEY_IS_FIRST_RUN] ?: run {
+                val hasExistingPreferences = prefs.asMap().isNotEmpty()
+                val hasExistingDatabase = context.getDatabasePath("focusgram_master.db").exists()
+                !hasExistingPreferences && !hasExistingDatabase
+            },
 
             startupPage = prefs[KEY_STARTUP_PAGE] ?: "home",
             videoDownloadEnabled = prefs[KEY_VIDEO_DOWNLOAD_ENABLED] ?: false,
@@ -83,7 +87,7 @@ class SettingsRepository(private val context: Context) {
             storySearchEnabled = prefs[KEY_STORY_SEARCH_ENABLED] ?: true,
             customBioFontsEnabled = prefs[KEY_CUSTOM_BIO_FONTS_ENABLED] ?: true,
             dmExtendedFileUploadEnabled = prefs[KEY_DM_EXTENDED_FILE_UPLOAD_ENABLED] ?: true,
-            followTrackerEnabled = prefs[KEY_FOLLOW_TRACKER_ENABLED] ?: true,
+            followTrackerEnabled = prefs[KEY_FOLLOW_TRACKER_ENABLED] ?: false,
 
             chatLockMode = prefs[KEY_CHAT_LOCK_MODE] ?: if (prefs[KEY_CHAT_LOCK_ALL] == true) "whole_dm" else "individual",
             chatLockAll = (prefs[KEY_CHAT_LOCK_MODE] ?: if (prefs[KEY_CHAT_LOCK_ALL] == true) "whole_dm" else "individual") == "whole_dm",

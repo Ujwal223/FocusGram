@@ -183,6 +183,7 @@ fun AdsterraAdScreen(
     var lastClickedUrl by rememberSaveable { mutableStateOf("") }
     var lastClickTime by rememberSaveable { mutableLongStateOf(0L) }
     var adLoadStatus by remember { mutableStateOf("loading") } // "loading", "loaded", "blocked"
+    var adRetryCount by rememberSaveable { mutableIntStateOf(0) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
 
     val isSettingToggle = sessionType == "setting_toggle"
@@ -200,6 +201,7 @@ fun AdsterraAdScreen(
             elapsedSeconds = 0
             adsClicked = 0
             adLoadStatus = "loading"
+            adRetryCount = 0
             timerCycle++
         }
     }
@@ -230,7 +232,14 @@ fun AdsterraAdScreen(
                     if (status == "loaded") {
                         adLoadStatus = "loaded"
                     } else if (status == "blocked" || loadingWaitSeconds >= 7) {
-                        adLoadStatus = "blocked"
+                        if (adRetryCount == 0) {
+                            adRetryCount = 1
+                            loadingWaitSeconds = 0
+                            adLoadStatus = "loading"
+                            webView.loadDataWithBaseURL("https://effectivecpmnetwork.com", AD_HTML, "text/html", "UTF-8", null)
+                        } else {
+                            adLoadStatus = "blocked"
+                        }
                     }
                 }
             }
@@ -240,7 +249,13 @@ fun AdsterraAdScreen(
             } else if (adLoadStatus == "loading") {
                 loadingWaitSeconds++
                 if (loadingWaitSeconds >= 8) {
-                    adLoadStatus = "blocked"
+                    if (adRetryCount == 0) {
+                        adRetryCount = 1
+                        loadingWaitSeconds = 0
+                        webViewRef?.loadDataWithBaseURL("https://effectivecpmnetwork.com", AD_HTML, "text/html", "UTF-8", null)
+                    } else {
+                        adLoadStatus = "blocked"
+                    }
                 }
             }
         }
@@ -566,6 +581,7 @@ fun AdsterraAdScreen(
                             lastClickedUrl = ""
                             lastClickTime = 0L
                             adLoadStatus = "loading"
+                            adRetryCount = 0
                             webViewRef?.loadDataWithBaseURL("https://effectivecpmnetwork.com", AD_HTML, "text/html", "UTF-8", null)
                         },
                         modifier = Modifier

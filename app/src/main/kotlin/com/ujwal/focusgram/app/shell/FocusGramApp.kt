@@ -138,7 +138,6 @@ import com.ujwal.focusgram.pages.session_exhausted.SessionExhaustedScreen
 import com.ujwal.focusgram.core.utils.TimeFormatters
 import com.ujwal.focusgram.features.webview.GeckoViewContainer
 import com.ujwal.focusgram.pages.screen_time.ScreenTimeScreen
-import com.ujwal.focusgram.features.wellness.AdPreloader
 import com.ujwal.focusgram.pages.rewarded_ad.AdsterraAdScreen
 import com.ujwal.focusgram.pages.breath_gate.BreathGateScreen
 import com.ujwal.focusgram.pages.cooldown_gate.CooldownGateScreen
@@ -791,11 +790,6 @@ fun FocusGramApp() {
             }
         }
         if (!launched) isLaunchingSystemFilePicker = false
-    }
-
-    // Pre-loads isolated webview container for voluntary ad credits in background.
-    LaunchedEffect(Unit) {
-        AdPreloader.prewarm(context)
     }
 
     // Foreground ticker decrementing session allocation and logging per-second screen time.
@@ -1896,6 +1890,10 @@ fun FocusGramApp() {
                                     activeFollowDiffResult = report
                                     val changed = report.removedUsers + report.addedUsers + report.renamedUsers
                                     if (changed.isNotEmpty()) extensionManager.hydrateFollowAvatars(report.targetKey, report.checkedAt, changed)
+                                },
+                                onWatchAdWithReward = { action ->
+                                    adRewardAction = action
+                                    destination = AppDestination.ADSTERRA_REWARDED
                                 }
                             )
                         }

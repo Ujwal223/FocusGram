@@ -61,7 +61,7 @@ data class FocusSettings(
     val customIconsEnabled: Boolean = false,
     val storySearchEnabled: Boolean = true,
     val customBioFontsEnabled: Boolean = true,
-    val followTrackerEnabled: Boolean = true,
+    val followTrackerEnabled: Boolean = false,
     val dmExtendedFileUploadEnabled: Boolean = true,
 
     val chatLockMode: String = "individual", // "off", "individual", "whole_dm"

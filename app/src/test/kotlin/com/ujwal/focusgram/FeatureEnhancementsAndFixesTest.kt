@@ -544,4 +544,56 @@ class FeatureEnhancementsAndFixesTest {
             sessionManagerFile.contains("lastRequestedUri == initialUrl && _isLoading.value") &&
                 sessionManagerFile.contains("session.setActive(true)"))
     }
+
+    @Test
+    fun testStoriesLoadingAndFollowInsightsRewardGates() {
+        val sessionManagerFile = getFile("src/main/kotlin/com/ujwal/focusgram/core/engine/GeckoSessionManager.kt").readText()
+        assertTrue("Stories routes must not remain stuck in loading state",
+            sessionManagerFile.contains("val isStoriesRoute") &&
+                sessionManagerFile.contains("_isLoading.value = !isStoriesRoute") &&
+                sessionManagerFile.contains("lowerUrl.contains(\"/stories/\")"))
+
+        val followScreenFile = getFile("src/main/kotlin/com/ujwal/focusgram/pages/follow_insights/FollowInsightsScreen.kt").readText()
+        assertTrue("First tracked account must require the rewarded action",
+            followScreenFile.contains("targets.isEmpty() && onWatchAdWithReward != null") &&
+                followScreenFile.contains("onWatchAdWithReward(addAction)"))
+        assertTrue("Enabling the floating tracker chip must require the rewarded action",
+            followScreenFile.contains("enabled && onWatchAdWithReward != null") &&
+                followScreenFile.contains("settingsRepository.setFollowTrackerEnabled(true)"))
+
+        val settingsFile = getFile("src/main/kotlin/com/ujwal/focusgram/core/model/FocusSettings.kt").readText()
+        val repositoryFile = getFile("src/main/kotlin/com/ujwal/focusgram/core/datastore/SettingsRepository.kt").readText()
+        assertTrue("Follow tracker chip default must be disabled",
+            settingsFile.contains("val followTrackerEnabled: Boolean = false") &&
+                repositoryFile.contains("followTrackerEnabled = prefs[KEY_FOLLOW_TRACKER_ENABLED] ?: false"))
+
+        val shellFile = getFile("src/main/kotlin/com/ujwal/focusgram/app/shell/FocusGramApp.kt").readText()
+        assertFalse("Application shell must not prewarm the ad WebView outside the ad screen",
+            shellFile.contains("AdPreloader.prewarm") || shellFile.contains("AdPreloader"))
+    }
+
+    @Test
+    fun testAdRetryUpdatePreservationAndVersionBump() {
+        val adFile = getFile("src/main/kotlin/com/ujwal/focusgram/pages/rewarded_ad/AdsterraAdScreen.kt").readText()
+        assertTrue("Failed ads must receive exactly one automatic reload before blocked state",
+            adFile.contains("var adRetryCount") &&
+                adFile.contains("if (adRetryCount == 0)") &&
+                adFile.contains("adRetryCount = 1") &&
+                adFile.contains("adLoadStatus = \"blocked\""))
+
+        val repositoryFile = getFile("src/main/kotlin/com/ujwal/focusgram/core/datastore/SettingsRepository.kt").readText()
+        assertTrue("Existing app data must not infer a fresh first run after updates",
+            repositoryFile.contains("hasExistingPreferences") &&
+                repositoryFile.contains("hasExistingDatabase") &&
+                repositoryFile.contains("!hasExistingPreferences && !hasExistingDatabase"))
+
+        val gradleFile = getFile("build.gradle.kts").readText()
+        assertTrue("App base version must advance without decreasing version code",
+            gradleFile.contains("versionCode = 301") &&
+                gradleFile.contains("versionName = \"3.1.0\""))
+
+        val updateCheckerFile = getFile("src/main/kotlin/com/ujwal/focusgram/features/updates/UpdateCheckerService.kt").readText()
+        assertTrue("Update checker fallback version must match app version",
+            updateCheckerFile.contains("\"3.1.0\""))
+    }
 }
