@@ -4,7 +4,7 @@
 #### **Document ID:** FG-SEC-2026-RELEASE-DELTA-302
 #### **Package Identifier:** `com.ujwal.focusgram` (Standard & F-Droid Editions) / `com.instagram.android` (Uncloned Edition)
 #### **Target Version:** `3.1.1` (versionCode `302`)
-#### **Target Commit:** `Will replace once pushed`
+#### **Target Commit:** `0158910dbf5932c6f80a695170eff278b76e4567`
 #### **Target Codebase:** Native Kotlin and Jetpack Compose host with Mozilla GeckoView Omni and embedded JavaScript WebExtensions
 #### **Target Engine Version:** Mozilla GeckoView Omni `162.0.20261204170453`
 #### **Tooling Environment:** Android Gradle Plugin `8.8.2`, Kotlin `2.0.21`, JDK 21
@@ -20,7 +20,7 @@
 
 FocusGram is an Android client engineered for digital wellness and intentional media consumption. The application embeds Mozilla GeckoView Omni `162.0.20261204170453`, the FocusGram Content Engine, and client-side user scripts. Version 3.1.1 introduces a dedicated `fdroid` distribution flavor that excludes the Adsterra rewarded-ad WebView, ad-network domains, ad-gated optional features, and historical brand icons, while hardening foreground-service lifecycle safety, first-run onboarding persistence, startup remote-notice gating, unauthenticated splash handling, and DM Reel playback. This report updates the earlier source-review baseline; it does not claim that every earlier finding was independently re-tested against this release or that the app has been certified against MASVS.
 
-The release delta review targeted commit `Will replace once pushed`. Source inspection focused on the `fdroid` vs `standard` flavor boundary, rewarded-ad WebView disposal, Follow Insights collection and local persistence, startup network gating, foreground service lifecycle contracts, and release-build dependency handling. Runtime attack testing, a full dependency-advisory review, signed release artifact verification, and device-level validation were not performed as part of this update.
+The release delta review targeted commit `0158910dbf5932c6f80a695170eff278b76e4567`. Source inspection focused on the `fdroid` vs `standard` flavor boundary, rewarded-ad WebView disposal, Follow Insights collection and local persistence, startup network gating, foreground service lifecycle contracts, and release-build dependency handling. Runtime attack testing, a full dependency-advisory review, signed release artifact verification, and device-level validation were not performed as part of this update.
 
 ### 1.1 Summary of Findings and Verification Status
 
@@ -531,7 +531,7 @@ The earlier baseline review documented these residual risks and boundary assumpt
 
 ### 4.10 Version 3.1.0 / 3.1.1 Release Delta Observations
 
-These observations are based on source inspection of commit `Will replace once pushed`. They are not represented as independently penetration-tested vulnerabilities.
+These observations are based on source inspection of commit `0158910dbf5932c6f80a695170eff278b76e4567`. They are not represented as independently penetration-tested vulnerabilities.
 
 #### FG-REL-01 — Follow Insights stores social-graph metadata in the local Room database
 * **Classification:** Privacy / local-data hardening risk; no CVSS score assigned because this review did not establish an exploitable remote vulnerability.
@@ -626,7 +626,7 @@ No device-level dynamic test, network capture, current GeckoView advisory/CVE re
 
 ## 7. Attestation and Final Audit Conclusion
 
-This document records a maintainer-directed, AI-assisted source review of the 3.1.1 release delta at commit `Will replace once pushed`, plus passing unit-test and debug/release build tasks. It is not an independent security audit, penetration-test report, signed-artifact attestation, or claim of current OWASP MASVS compliance.
+This document records a maintainer-directed, AI-assisted source review of the 3.1.1 release delta at commit `0158910dbf5932c6f80a695170eff278b76e4567`, plus passing unit-test and debug/release build tasks. It is not an independent security audit, penetration-test report, signed-artifact attestation, or claim of current OWASP MASVS compliance.
 
 The reviewed delta makes Follow Insights an on-device feature, but its saved social-graph metadata is stored in the app-private Room database without database-level encryption; avatar hydration makes direct credential-free requests to Instagram CDNs. The extension's feature-enable defaults require cold-start validation. Separately, the minified release task mutates GeckoView archives in the shared Gradle cache, and the 3.1.0 GeckoView advisory status has not been assessed. The previous report's absolute statement of zero DOM queries on authentication pages was also incorrect; reviewed guards check for auth-control element presence but do not read those controls' values.
 
