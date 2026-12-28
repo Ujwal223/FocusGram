@@ -402,7 +402,7 @@ private fun WelcomeSlide() {
         Spacer(modifier = Modifier.height(10.dp))
 
         Text(
-            text = "Use Instagram with healthy boundaries, zero tracking algorithms, and complete digital wellness.",
+            text = "Use Instagram with healthy boundaries and complete digital wellness.",
             style = MaterialTheme.typography.bodyMedium.copy(
                 color = TextSecondary,
                 lineHeight = 22.sp
@@ -428,8 +428,8 @@ private fun WelcomeSlide() {
             ValuePropRow(
                 icon = Icons.Default.Shield,
                 tint = FocusGreen,
-                title = "100% Client-Side Privacy",
-                subtitle = "Zero user telemetry, zero tracking, zero credential interception."
+                title = "100% Client-Side Core",
+                subtitle = "Zero FocusGram telemetry or credential interception. Optional ad-gated extras load an isolated ad view only when opened."
             )
         }
     }

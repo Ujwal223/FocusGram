@@ -43,6 +43,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -194,6 +195,20 @@ fun AdsterraAdScreen(
     val timerDone = elapsedSeconds >= requiredSeconds
     val bothClicked = adsClicked >= 2
     val isComplete = if (isVoluntarySupport) (adLoaded && timerDone) else (adLoaded && timerDone && bothClicked)
+
+    // Tear down the WebView on exit so ad scripts cannot keep polling in the background.
+    DisposableEffect(Unit) {
+        onDispose {
+            webViewRef?.apply {
+                stopLoading()
+                loadUrl("about:blank")
+                clearHistory()
+                removeAllViews()
+                destroy()
+            }
+            webViewRef = null
+        }
+    }
 
     // Ensure clean countdown and state when entering a setting toggle, voluntary support, or friction session
     LaunchedEffect(sessionType) {
@@ -482,12 +497,17 @@ fun AdsterraAdScreen(
                                         settings.allowFileAccess = false
                                         settings.setSupportMultipleWindows(true)
                                         webViewClient = object : WebViewClient() {
-                                            override fun shouldOverrideUrlLoading(
+                                                override fun shouldOverrideUrlLoading(
                                                 view: WebView?,
                                                 request: WebResourceRequest?
                                             ): Boolean {
                                                 val url = request?.url?.toString() ?: ""
-                                                return handleAdClick(url)
+                                                val handled = handleAdClick(url)
+                                                if (handled) {
+                                                    view?.stopLoading()
+                                                    view?.destroy()
+                                                }
+                                                return handled
                                             }
 
                                             @Deprecated("Deprecated in Java")
@@ -495,7 +515,12 @@ fun AdsterraAdScreen(
                                                 view: WebView?,
                                                 url: String?
                                             ): Boolean {
-                                                return handleAdClick(url ?: "")
+                                                val handled = handleAdClick(url ?: "")
+                                                if (handled) {
+                                                    view?.stopLoading()
+                                                    view?.destroy()
+                                                }
+                                                return handled
                                             }
 
                                             override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
@@ -503,7 +528,10 @@ fun AdsterraAdScreen(
                                                 val u = url ?: ""
                                                 if (u.isNotBlank() && !u.startsWith("about:") && !u.startsWith("data:")) {
                                                     if (!isAdsterraInternalDomain(u)) {
-                                                        handleAdClick(u)
+                                                        if (handleAdClick(u)) {
+                                                            view?.stopLoading()
+                                                            view?.destroy()
+                                                        }
                                                     }
                                                 }
                                             }

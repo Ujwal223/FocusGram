@@ -53,6 +53,12 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        com.ujwal.focusgram.feature.notifications.DmNotificationManager.getInstance(this).isAppInForeground = true
+        com.ujwal.focusgram.feature.notifications.DmNotificationService.onAppForegroundChanged(this, true)
+    }
+
     override fun onResume() {
         super.onResume()
         com.ujwal.focusgram.feature.notifications.DmNotificationManager.getInstance(this).isAppInForeground = true
@@ -65,15 +71,12 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    override fun onPause() {
-        super.onPause()
-        com.ujwal.focusgram.feature.notifications.DmNotificationManager.getInstance(this).isAppInForeground = false
-        com.ujwal.focusgram.feature.notifications.DmNotificationService.onAppForegroundChanged(this, false)
-    }
-
     override fun onStop() {
         super.onStop()
-        com.ujwal.focusgram.feature.notifications.DmNotificationManager.getInstance(this).isAppInForeground = false
+        if (!isChangingConfigurations) {
+            com.ujwal.focusgram.feature.notifications.DmNotificationManager.getInstance(this).isAppInForeground = false
+            com.ujwal.focusgram.feature.notifications.DmNotificationService.onAppForegroundChanged(this, false)
+        }
         // Pause session tracking when minimized to keep elapsed time accurate on resume
         com.ujwal.focusgram.feature.screentime.ScreenTimeService.pauseSession(this)
     }

@@ -32,6 +32,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
@@ -238,12 +239,13 @@ fun IOSGroupedCard(
 fun IOSSwitch(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
 ) {
     val isDark = isSystemInDarkTheme()
     val offTrackColor = if (isDark) Color(0xFF39393D) else Color(0xFFE5E5EA)
     val trackColor by animateColorAsState(
-        targetValue = if (checked) IOSGreen else offTrackColor,
+        targetValue = if (checked && enabled) IOSGreen else offTrackColor,
         animationSpec = tween(durationMillis = 200),
         label = "ios_switch_track"
     )
@@ -258,10 +260,16 @@ fun IOSSwitch(
             .size(width = 51.dp, height = 31.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(trackColor)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null
-            ) { onCheckedChange(!checked) },
+            .then(
+                if (enabled) {
+                    Modifier.clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { onCheckedChange(!checked) }
+                } else {
+                    Modifier
+                }
+            ),
         contentAlignment = Alignment.CenterStart
     ) {
         Box(
@@ -291,13 +299,14 @@ fun IOSSettingsRow(
     trailingText: String? = null,
     onClick: (() -> Unit)? = null,
     showDivider: Boolean = true,
-    isDependent: Boolean = false
+    isDependent: Boolean = false,
+    enabled: Boolean = true
 ) {
     val isDark = isSystemInDarkTheme()
     val baseModifier = if (isDependent) {
         Modifier.background(if (isDark) Color(0x0AFFFFFF) else Color(0x08000000))
     } else Modifier
-    val rowModifier = if (onClick != null && checked == null) {
+    val rowModifier = if (enabled && onClick != null && checked == null) {
         Modifier
             .fillMaxWidth()
             .then(baseModifier)
@@ -312,6 +321,7 @@ fun IOSSettingsRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .then(if (!enabled) Modifier.alpha(0.45f) else Modifier)
                 .padding(
                     start = if (isDependent) 15.dp else 16.dp,
                     end = 16.dp,
@@ -402,7 +412,8 @@ fun IOSSettingsRow(
             if (checked != null && onCheckedChange != null) {
                 IOSSwitch(
                     checked = checked,
-                    onCheckedChange = onCheckedChange
+                    onCheckedChange = onCheckedChange,
+                    enabled = enabled
                 )
             } else if (trailingText != null || onClick != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

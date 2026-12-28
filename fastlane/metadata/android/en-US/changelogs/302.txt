@@ -1,0 +1,6 @@
+FocusGram 3.1.1:
+- Added dedicated F-Droid flavour with ad WebViews and historical brand icons removed
+- Fixed Reels in private DM chats showing a black screen with Block Video Autoplay enabled
+- Fixed ForegroundServiceDidNotStartInTimeException crash when opening Instagram links into the app
+- Fixed onboarding not appearing on fresh installs and unauthenticated start page splash loop
+- Fixed Follow Insights when ads are disabled and startup popup.json notice gating

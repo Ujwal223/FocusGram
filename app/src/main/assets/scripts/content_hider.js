@@ -18,6 +18,9 @@
                 path.startsWith('/privacy')) return true;
             if (document.getElementById('loginForm') ||
                 document.querySelector('form[action*="login"], form[action*="signup"], form input[type="password"], input[name="password"]')) return true;
+            if ((path === '/' || path === '') &&
+                !document.querySelector('svg[aria-label="Home"], svg[aria-label="Direct"], svg[aria-label="Messages"], article') &&
+                document.querySelector('a[href*="/accounts/login"], a[href*="/accounts/emailsignup"]')) return true;
         } catch (_) {}
         return false;
     }

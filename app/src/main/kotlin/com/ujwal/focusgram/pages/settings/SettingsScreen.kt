@@ -188,7 +188,7 @@ fun SettingsScreen(
     var availableUpdate by remember { mutableStateOf<UpdateInfo?>(null) }
 
     val onRequestAdReward: (action: suspend () -> Unit, reason: String) -> Unit = { action, reason ->
-        if (settings.adRewardsEnabled) {
+        if (com.ujwal.focusgram.BuildConfig.ENABLE_REWARDED_ADS && settings.adRewardsEnabled) {
             pendingRewardAction = action
             adDialogReason = reason
             showSupportAdDialog = true
@@ -769,7 +769,9 @@ private fun MainSettingsContent(
             .fillMaxSize()
             .padding(horizontal = 16.dp)
     ) {
-        if (settings.adRewardsEnabled && !settings.hideSupportBanner) {
+        val showSupportBanner = !settings.hideSupportBanner &&
+            (!com.ujwal.focusgram.BuildConfig.ENABLE_REWARDED_ADS || settings.adRewardsEnabled)
+        if (showSupportBanner) {
             item {
                 IOSGroupedCard(modifier = Modifier.padding(top = 10.dp)) {
                 Column(
@@ -816,34 +818,36 @@ private fun MainSettingsContent(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Button(
-                            onClick = onWatchAd,
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(42.dp),
-                            shape = RoundedCornerShape(21.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Color.White,
-                                contentColor = Color.Black
-                            )
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center
+                        if (com.ujwal.focusgram.BuildConfig.ENABLE_REWARDED_ADS) {
+                            Button(
+                                onClick = onWatchAd,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(42.dp),
+                                shape = RoundedCornerShape(21.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = Color.White,
+                                    contentColor = Color.Black
+                                )
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.PlayArrow,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                    tint = Color.Black
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = "Watch Ad",
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.Black
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.PlayArrow,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                        tint = Color.Black
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = "Watch Ad",
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.Black
+                                    )
+                                }
                             }
                         }
 
@@ -972,13 +976,19 @@ private fun MainSettingsContent(
                     iconBgColor = IOSBlue,
                     onClick = { onNavigateSubpage(SettingsSubpage.CHAT_SECURITY) }
                 )
+                val ghostAvailable = com.ujwal.focusgram.BuildConfig.ENABLE_REWARDED_ADS
                 IOSSettingsRow(
                     title = "Ghost Mode (Stealth)",
-                    subtitle = if (settings.ghostModeEnabled) "Active · Hiding story seen & read receipts" else "Off · Browse with privacy and stealth",
+                    subtitle = when {
+                        !ghostAvailable -> "Not available in F-Droid flavour"
+                        settings.ghostModeEnabled -> "Active · Hiding story seen & read receipts"
+                        else -> "Off · Browse with privacy and stealth"
+                    },
                     icon = Icons.Default.VisibilityOff,
                     iconBgColor = IOSPurple,
-                    trailingText = if (settings.ghostModeEnabled) "On" else "Off",
-                    onClick = { onNavigateSubpage(SettingsSubpage.GHOST) }
+                    trailingText = if (!ghostAvailable) "Unavailable" else if (settings.ghostModeEnabled) "On" else "Off",
+                    onClick = if (ghostAvailable) ({ onNavigateSubpage(SettingsSubpage.GHOST) }) else null,
+                    enabled = ghostAvailable
                 )
                 IOSSettingsRow(
                     title = "Privacy & Notifications",
@@ -1009,13 +1019,19 @@ private fun MainSettingsContent(
                     onClick = onNavigateReelsHistory,
                     showDivider = true
                 )
+                val followInsightsAvailable = com.ujwal.focusgram.BuildConfig.ENABLE_REWARDED_ADS
                 IOSSettingsRow(
                     title = "Follow Insights",
-                    subtitle = "Track follower & following changes locally on-device",
+                    subtitle = if (followInsightsAvailable) {
+                        "Track follower & following changes locally on-device"
+                    } else {
+                        "Not available in F-Droid flavour"
+                    },
                     icon = Icons.Default.Group,
                     iconBgColor = IOSPurple,
-                    onClick = onNavigateFollowInsights,
-                    showDivider = false
+                    onClick = if (followInsightsAvailable) onNavigateFollowInsights else null,
+                    showDivider = false,
+                    enabled = followInsightsAvailable
                 )
             }
         }
@@ -1037,6 +1053,7 @@ private fun MainSettingsContent(
                     iconBgColor = Color(0xFF3A3A3C),
                     onClick = onShowLegal
                 )
+                val showUpdateRow = com.ujwal.focusgram.BuildConfig.ENABLE_IN_APP_UPDATER && !settings.disableAutoUpdateCheck
                 IOSSettingsRow(
                     title = "Open Source Licenses & Acknowledgements",
                     subtitle = "AGPL-3.0 and third-party dependencies",
@@ -1046,7 +1063,8 @@ private fun MainSettingsContent(
                     onClick = {
                         onVersionTap()
                         onNavigateSubpage(SettingsSubpage.LICENSES)
-                    }
+                    },
+                    showDivider = com.ujwal.focusgram.BuildConfig.DEBUG || showUpdateRow || settings.developerOptionsEnabled
                 )
                 if (com.ujwal.focusgram.BuildConfig.DEBUG) {
                     IOSSettingsRow(
@@ -1054,10 +1072,11 @@ private fun MainSettingsContent(
                         subtitle = "Revisit setup, login security & link preferences",
                         icon = Icons.AutoMirrored.Filled.MenuBook,
                         iconBgColor = Color(0xFF34C759),
-                        onClick = onNavigateOnboarding
+                        onClick = onNavigateOnboarding,
+                        showDivider = showUpdateRow || settings.developerOptionsEnabled
                     )
                 }
-                if (!settings.disableAutoUpdateCheck) {
+                if (showUpdateRow) {
                     IOSSettingsRow(
                         title = "Check for Updates",
                         subtitle = "Look for newer FocusGram releases on GitHub",
@@ -1269,13 +1288,13 @@ private fun FocusModeSubpage(
                     iconBgColor = IOSGreen,
                     checked = settings.noAds,
                     onCheckedChange = { willEnable ->
-                        if (willEnable) {
+                        if (willEnable && com.ujwal.focusgram.BuildConfig.ENABLE_REWARDED_ADS) {
                             onRequestAdReward(
                                 { repository.setNoAds(true) },
                                 "Please watch an ad in order to re-enable Ad Blocking."
                             )
                         } else {
-                            scope.launch { repository.setNoAds(false) }
+                            scope.launch { repository.setNoAds(willEnable) }
                         }
                     },
                     showDivider = false
@@ -1642,23 +1661,31 @@ private fun GhostModeSubpage(
         item {
             IOSSectionTitle(title = "GHOST MODE (STEALTH)")
             IOSGroupedCard {
+                val ghostAvailable = com.ujwal.focusgram.BuildConfig.ENABLE_REWARDED_ADS
                 IOSSettingsRow(
                     title = "Ghost Mode",
-                    subtitle = "Browse Instagram without leaving footprints or read receipts",
+                    subtitle = if (ghostAvailable) {
+                        "Browse Instagram without leaving footprints or read receipts"
+                    } else {
+                        "Not available in F-Droid flavour"
+                    },
                     icon = Icons.Default.VisibilityOff,
                     iconBgColor = IOSPurple,
-                    checked = settings.ghostModeEnabled,
+                    checked = if (ghostAvailable) settings.ghostModeEnabled else false,
                     onCheckedChange = { newState ->
-                        val actionDesc = if (newState) "enable" else "disable"
-                        onRequestAdReward(
-                            { repository.setGhostMode(newState) },
-                            "Please watch an ad in order to $actionDesc Ghost Mode."
-                        )
+                        if (ghostAvailable) {
+                            val actionDesc = if (newState) "enable" else "disable"
+                            onRequestAdReward(
+                                { repository.setGhostMode(newState) },
+                                "Please watch an ad in order to $actionDesc Ghost Mode."
+                            )
+                        }
                     },
-                    showDivider = settings.ghostModeEnabled
+                    showDivider = ghostAvailable && settings.ghostModeEnabled,
+                    enabled = ghostAvailable
                 )
 
-                if (settings.ghostModeEnabled) {
+                if (ghostAvailable && settings.ghostModeEnabled) {
                     IOSSettingsRow(
                         title = "Hide Story Seen",
                         subtitle = "View stories without appearing in creator viewer lists",
@@ -1836,20 +1863,28 @@ private fun ExtrasSubpage(
                     showDivider = true
                 )
 
+                val mediaDownloaderAvailable = com.ujwal.focusgram.BuildConfig.ENABLE_REWARDED_ADS
                 IOSSettingsRow(
                     title = "Media Downloader",
-                    subtitle = "Download media from Feed, Reels, and Profiles",
+                    subtitle = if (mediaDownloaderAvailable) {
+                        "Download media from Feed, Reels, and Profiles"
+                    } else {
+                        "Not available in F-Droid flavour"
+                    },
                     icon = Icons.Default.Star,
                     iconBgColor = IOSOrange,
-                    checked = settings.videoDownloadEnabled,
+                    checked = if (mediaDownloaderAvailable) settings.videoDownloadEnabled else false,
                     onCheckedChange = { newState ->
-                        val actionDesc = if (newState) "enable" else "disable"
-                        onRequestAdReward(
-                            { repository.setVideoDownloadEnabled(newState) },
-                            "Please watch an ad in order to $actionDesc the Media Downloader."
-                        )
+                        if (mediaDownloaderAvailable) {
+                            val actionDesc = if (newState) "enable" else "disable"
+                            onRequestAdReward(
+                                { repository.setVideoDownloadEnabled(newState) },
+                                "Please watch an ad in order to $actionDesc the Media Downloader."
+                            )
+                        }
                     },
-                    showDivider = false
+                    showDivider = false,
+                    enabled = mediaDownloaderAvailable
                 )
             }
         }
@@ -2036,77 +2071,88 @@ private fun ChooseAppIconSubpage(
             Spacer(modifier = Modifier.height(16.dp))
             IOSSectionTitle(title = "ORIGINALS")
             IOSGroupedCard {
-                originalOptions.forEachIndexed { index, option ->
-                    val isSelected = currentIconId == option.id
-                    Row(
+                if (!com.ujwal.focusgram.BuildConfig.INCLUDE_ORIGINAL_ICONS) {
+                    Text(
+                        text = "For original icons, download GitHub version of the app",
+                        fontSize = 14.sp,
+                        color = IOSTextSecondary,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable {
-                                scope.launch {
-                                    repository.setAppIcon(option.id)
-                                    AppIconManager.setAppIcon(context, option.id)
+                            .padding(horizontal = 16.dp, vertical = 14.dp)
+                    )
+                } else {
+                    originalOptions.forEachIndexed { index, option ->
+                        val isSelected = currentIconId == option.id
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    scope.launch {
+                                        repository.setAppIcon(option.id)
+                                        AppIconManager.setAppIcon(context, option.id)
+                                    }
+                                }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            val iconBitmap = remember(option.iconRes) {
+                                AppIconManager.getIconBitmap(context, option.iconRes)
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(50.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .border(
+                                        width = if (isSelected) 2.dp else 1.dp,
+                                        color = if (isSelected) IOSBlue else Color.White.copy(alpha = 0.15f),
+                                        shape = RoundedCornerShape(12.dp)
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (iconBitmap != null) {
+                                    androidx.compose.foundation.Image(
+                                        bitmap = iconBitmap.asImageBitmap(),
+                                        contentDescription = option.displayName,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
                                 }
                             }
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        val iconBitmap = remember(option.iconRes) {
-                            AppIconManager.getIconBitmap(context, option.iconRes)
-                        }
-                        Box(
-                            modifier = Modifier
-                                .size(50.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .border(
-                                    width = if (isSelected) 2.dp else 1.dp,
-                                    color = if (isSelected) IOSBlue else Color.White.copy(alpha = 0.15f),
-                                    shape = RoundedCornerShape(12.dp)
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (iconBitmap != null) {
-                                androidx.compose.foundation.Image(
-                                    bitmap = iconBitmap.asImageBitmap(),
-                                    contentDescription = option.displayName,
-                                    modifier = Modifier.fillMaxSize()
+
+                            Spacer(modifier = Modifier.width(14.dp))
+
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = option.displayName,
+                                    fontSize = 16.sp,
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = IOSTextPrimary
+                                )
+                                Text(
+                                    text = option.subtitle,
+                                    fontSize = 12.sp,
+                                    color = IOSTextSecondary,
+                                    lineHeight = 16.sp
+                                )
+                            }
+
+                            if (isSelected) {
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = "Active",
+                                    tint = IOSBlue,
+                                    modifier = Modifier.size(20.dp)
                                 )
                             }
                         }
 
-                        Spacer(modifier = Modifier.width(14.dp))
-
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = option.displayName,
-                                fontSize = 16.sp,
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                color = IOSTextPrimary
-                            )
-                            Text(
-                                text = option.subtitle,
-                                fontSize = 12.sp,
-                                color = IOSTextSecondary,
-                                lineHeight = 16.sp
+                        if (index < originalOptions.size - 1) {
+                            androidx.compose.material3.HorizontalDivider(
+                                color = IOSDivider,
+                                thickness = 0.5.dp,
+                                modifier = Modifier.padding(start = 80.dp)
                             )
                         }
-
-                        if (isSelected) {
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Icon(
-                                imageVector = Icons.Default.Check,
-                                contentDescription = "Active",
-                                tint = IOSBlue,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
-
-                    if (index < originalOptions.size - 1) {
-                        androidx.compose.material3.HorizontalDivider(
-                            color = IOSDivider,
-                            thickness = 0.5.dp,
-                            modifier = Modifier.padding(start = 80.dp)
-                        )
                     }
                 }
             }
@@ -2950,8 +2996,16 @@ private fun DeveloperSubpage(
                     onCheckedChange = { scope.launch { repository.setHideSupportBanner(it) } }
                 )
                 IOSSettingsRow(
-                    title = "Disable Automatic Update Checks",
-                    subtitle = "Completely disable network requests to GitHub releases API",
+                    title = if (com.ujwal.focusgram.BuildConfig.ENABLE_IN_APP_UPDATER) {
+                        "Disable Automatic Update Checks"
+                    } else {
+                        "Disable Remote Popup Notices"
+                    },
+                    subtitle = if (com.ujwal.focusgram.BuildConfig.ENABLE_IN_APP_UPDATER) {
+                        "Disable startup GitHub requests (release updates and remote popup notices)"
+                    } else {
+                        "Disable startup network requests to GitHub for remote popup notices"
+                    },
                     icon = Icons.Default.SystemUpdate,
                     iconBgColor = Color(0xFF5856D6),
                     checked = settings.disableAutoUpdateCheck,
@@ -2961,55 +3015,57 @@ private fun DeveloperSubpage(
             }
         }
 
-        item {
-            IOSSectionTitle(title = "PROJECT SUPPORT & REWARD ENGINES")
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(Color(0xFF141416), RoundedCornerShape(4.dp))
-                    .border(0.5.dp, Color(0xFF2C2C2E), RoundedCornerShape(4.dp))
-                    .padding(horizontal = 12.dp, vertical = 10.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
+        if (com.ujwal.focusgram.BuildConfig.ENABLE_REWARDED_ADS) {
+            item {
+                IOSSectionTitle(title = "PROJECT SUPPORT & REWARD ENGINES")
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color(0xFF141416), RoundedCornerShape(4.dp))
+                        .border(0.5.dp, Color(0xFF2C2C2E), RoundedCornerShape(4.dp))
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Sever Developer Support & Hard-Disable Reward Engines",
-                            color = Color(0xFF9E9E9E),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Normal,
-                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace
-                        )
-                        Text(
-                            text = "Completely suppress all ad engines, extension buttons, and voluntary support mechanisms. Removes your contribution to the project.",
-                            color = Color(0xFF616161),
-                            fontSize = 10.sp,
-                            lineHeight = 13.sp,
-                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Sever Developer Support & Hard-Disable Reward Engines",
+                                color = Color(0xFF9E9E9E),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Normal,
+                                fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace
+                            )
+                            Text(
+                                text = "Completely suppress all ad engines, extension buttons, and voluntary support mechanisms. Removes your contribution to the project.",
+                                color = Color(0xFF616161),
+                                fontSize = 10.sp,
+                                lineHeight = 13.sp,
+                                fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Switch(
+                            checked = settings.adRewardsEnabled,
+                            onCheckedChange = { checked ->
+                                if (!checked) {
+                                    showWarningDialog = true
+                                } else {
+                                    scope.launch { repository.setAdRewardsEnabled(true) }
+                                }
+                            },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color(0xFF757575),
+                                checkedTrackColor = Color(0xFF303030),
+                                uncheckedThumbColor = Color(0xFF424242),
+                                uncheckedTrackColor = Color(0xFF212121)
+                            )
                         )
                     }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Switch(
-                        checked = settings.adRewardsEnabled,
-                        onCheckedChange = { checked ->
-                            if (!checked) {
-                                showWarningDialog = true
-                            } else {
-                                scope.launch { repository.setAdRewardsEnabled(true) }
-                            }
-                        },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color(0xFF757575),
-                            checkedTrackColor = Color(0xFF303030),
-                            uncheckedThumbColor = Color(0xFF424242),
-                            uncheckedTrackColor = Color(0xFF212121)
-                        )
-                    )
                 }
+                Spacer(modifier = Modifier.height(30.dp))
             }
-            Spacer(modifier = Modifier.height(30.dp))
         }
     }
 }

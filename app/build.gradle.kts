@@ -42,8 +42,8 @@ android {
         applicationId = targetAppId
         minSdk = 26
         targetSdk = 35
-        versionCode = 301
-        versionName = "3.1.0"
+        versionCode = 302
+        versionName = "3.1.1"
 
         manifestPlaceholders["appLabel"] = targetAppName
 
@@ -54,6 +54,23 @@ android {
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+        }
+    }
+
+    flavorDimensions += "distribution"
+    productFlavors {
+        create("standard") {
+            dimension = "distribution"
+            isDefault = true
+            buildConfigField("boolean", "INCLUDE_ORIGINAL_ICONS", "true")
+            buildConfigField("boolean", "ENABLE_REWARDED_ADS", "true")
+            buildConfigField("boolean", "ENABLE_IN_APP_UPDATER", "true")
+        }
+        create("fdroid") {
+            dimension = "distribution"
+            buildConfigField("boolean", "INCLUDE_ORIGINAL_ICONS", "false")
+            buildConfigField("boolean", "ENABLE_REWARDED_ADS", "false")
+            buildConfigField("boolean", "ENABLE_IN_APP_UPDATER", "false")
         }
     }
 
@@ -173,7 +190,7 @@ android {
                 }?.identifier
                 val suffix = abiVersionCodes[abi]
                 if (suffix != null) {
-                    output.versionCode.set((defaultConfig.versionCode ?: 301) * 10 + suffix)
+                    output.versionCode.set((defaultConfig.versionCode ?: 302) * 10 + suffix)
                 }
             }
         }
@@ -181,11 +198,12 @@ android {
 
     applicationVariants.all {
         val variant = this
+        val flavorPrefix = if (variant.flavorName == "fdroid") "$apkPrefix-fdroid" else apkPrefix
         outputs.all {
             val output = this as? com.android.build.gradle.internal.api.BaseVariantOutputImpl
             if (output != null) {
                 val abi = output.getFilter("ABI") ?: "universal"
-                output.outputFileName = "$apkPrefix-v${variant.versionName}-$abi-${variant.buildType.name}.apk"
+                output.outputFileName = "$flavorPrefix-v${variant.versionName}-$abi-${variant.buildType.name}.apk"
             }
         }
     }
@@ -306,5 +324,10 @@ val stripGeckoViewNonFreeClasses by tasks.registering {
 
 tasks.matching { it.name.startsWith("minify") && it.name.endsWith("WithR8") }.configureEach {
     dependsOn(stripGeckoViewNonFreeClasses)
+}
+
+tasks.register("testDebugUnitTest") {
+    description = "Runs debug unit tests across both standard and fdroid distribution flavors."
+    dependsOn("testStandardDebugUnitTest", "testFdroidDebugUnitTest")
 }
 

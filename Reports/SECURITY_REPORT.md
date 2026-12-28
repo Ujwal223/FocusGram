@@ -1,30 +1,30 @@
 # Security Assessment and Release Delta Review
 ## FocusGram Android Application
 
-#### **Document ID:** FG-SEC-2026-RELEASE-DELTA-301
-#### **Package Identifier:** `com.ujwal.focusgram` (Standard Edition) / `com.instagram.android` (Uncloned Edition)
-#### **Target Version:** `3.1.0` (versionCode `301`)
-#### **Target Commit:** `bb57a7a0a13a2f43f248aec0ec70e68750d69d02`
+#### **Document ID:** FG-SEC-2026-RELEASE-DELTA-302
+#### **Package Identifier:** `com.ujwal.focusgram` (Standard & F-Droid Editions) / `com.instagram.android` (Uncloned Edition)
+#### **Target Version:** `3.1.1` (versionCode `302`)
+#### **Target Commit:** `Will replace once pushed`
 #### **Target Codebase:** Native Kotlin and Jetpack Compose host with Mozilla GeckoView Omni and embedded JavaScript WebExtensions
 #### **Target Engine Version:** Mozilla GeckoView Omni `162.0.20261204170453`
 #### **Tooling Environment:** Android Gradle Plugin `8.8.2`, Kotlin `2.0.21`, JDK 21
 #### **Standard / Baseline:** OWASP Mobile Application Security Verification Standard (MASVS v2.0) and Mobile Security Testing Guide (MSTG)
-#### **Assessment Type:** Maintainer-directed, AI-assisted source review of the 3.1.0 release delta; automated unit tests and Android Lint
+#### **Assessment Type:** Maintainer-directed, AI-assisted source review of the 3.1.1 release delta and automated unit tests
 #### **Assessment Responsibility:** Project maintainer; this is not an independent third-party penetration test or certification
-#### **Assessment Date:** December 18, 2026
-#### **Assessment Result:** **PRIOR BASELINE FINDINGS RETAINED; RELEASE DELTA HAS DOCUMENTED PRIVACY AND BUILD-INTEGRITY ITEMS REQUIRING FOLLOW-UP**
+#### **Assessment Date:** December 28, 2026
+#### **Assessment Result:** **PRIOR BASELINE FINDINGS RETAINED; 3.1.1 FLAVOR ISOLATION, FGS GATING, AND AD CONTAINMENT APPLIED WITH REMAINING FOLLOW-UPS**
 
 ---
 
 ## 1. Executive Summary
 
-FocusGram is an Android client engineered for digital wellness and intentional media consumption. The application embeds Mozilla GeckoView Omni `162.0.20261204170453`, the FocusGram Content Engine, and client-side user scripts. The 3.1.0 release adds grouped Follow Insights reporting and updates the browser engine. This report updates the earlier source-review baseline; it does not claim that every earlier finding was independently re-tested against this release or that the app has been certified against MASVS.
+FocusGram is an Android client engineered for digital wellness and intentional media consumption. The application embeds Mozilla GeckoView Omni `162.0.20261204170453`, the FocusGram Content Engine, and client-side user scripts. Version 3.1.1 introduces a dedicated `fdroid` distribution flavor that excludes the Adsterra rewarded-ad WebView, ad-network domains, ad-gated optional features, and historical brand icons, while hardening foreground-service lifecycle safety, first-run onboarding persistence, startup remote-notice gating, unauthenticated splash handling, and DM Reel playback. This report updates the earlier source-review baseline; it does not claim that every earlier finding was independently re-tested against this release or that the app has been certified against MASVS.
 
-The release delta review targeted commit `bb57a7a0a13a2f43f248aec0ec70e68750d69d02`. Source inspection focused on Follow Insights collection, local persistence, avatar hydration, settings propagation, the GeckoView version change, and release-build dependency handling. Runtime attack testing, a full dependency-advisory review, signed release artifact verification, and device-level validation were not performed as part of this update.
+The release delta review targeted commit `Will replace once pushed`. Source inspection focused on the `fdroid` vs `standard` flavor boundary, rewarded-ad WebView disposal, Follow Insights collection and local persistence, startup network gating, foreground service lifecycle contracts, and release-build dependency handling. Runtime attack testing, a full dependency-advisory review, signed release artifact verification, and device-level validation were not performed as part of this update.
 
 ### 1.1 Summary of Findings and Verification Status
 
-The earlier baseline report cataloged 8 security and resilience findings. Their original status applies to the earlier target commit `739533d09e17721076a26283e8f0bf5311d98394`; it is not evidence that each item has been re-tested on version 3.1.0. The current release delta review records additional observations in Section 4.10. Current automated checks run for this update are recorded in Section 6.
+The earlier baseline report cataloged 8 security and resilience findings. Their original status applies to the earlier target commit `739533d09e17721076a26283e8f0bf5311d98394`; it is not evidence that each item has been re-tested on version 3.1.1. The current release delta review records additional observations in Section 4.10. Current automated checks run for this update are recorded in Section 6.
 
 Baseline finding counts (historical, not a 3.1.0 retest):
 * **0 Critical Severity Findings**
@@ -62,7 +62,7 @@ The earlier baseline inventory covered the following source areas and platform c
 | **Media Ingestion Pipeline** | `com.ujwal.focusgram.core.utils` | `MediaDownloadHelper.kt` | Direct stream-to-disk piping, MediaStore insertion, URL scheme validation |
 | **WebExtensions and Content Scripts** | `app/src/main/assets/extensions/` | Content Engine, `dm_watcher.js`, `reellock`, `reelhistory` | Request blocking, DOM observers, WebExtension isolation, native messaging |
 | **Client Injection Scripts** | `app/src/main/assets/scripts/` | 7 JavaScript assets | DOM elements hiding, media interception, video autoplay suppression, grayscale shaders |
-| **Third-Party Ad Container** | `pages/rewarded_ad/AdsterraAdScreen.kt`; `features/wellness/AdPreloader.kt` | 2 Kotlin source files | Isolated WebView sandbox, external intent sanitization, disabled filesystem access |
+| **Third-Party Ad Container (Standard Flavor Only)** | `app/src/standard/kotlin/.../pages/rewarded_ad/AdsterraAdScreen.kt`; `AdPreloader.kt` | 2 Kotlin source files (`fdroid` uses a no-op stub) | Isolated WebView sandbox, external intent sanitization, disabled filesystem access, strict `DisposableEffect` teardown |
 | **Platform Manifest and Resources** | `app/src/main/AndroidManifest.xml`, `res/xml/` | XML configuration trees | Exported components, intent filters, backup rules, network security policies |
 
 ---
@@ -123,7 +123,7 @@ flowchart TD
 
 ## 4. Prior-Baseline Vulnerability Findings and Remediation Register
 
-The following FG-SEC-01 through FG-SEC-08 entries are retained from the earlier review of commit `739533d09e17721076a26283e8f0bf5311d98394`. Their statuses are historical and have not been independently revalidated against version 3.1.0 by this release delta review.
+The following FG-SEC-01 through FG-SEC-08 entries are retained from the earlier review of commit `739533d09e17721076a26283e8f0bf5311d98394`. Their statuses are historical and have not been independently revalidated against version 3.1.1 by this release delta review.
 
 ```
 Vulnerability Severity Rating Scale (CVSS v3.1):
@@ -357,7 +357,7 @@ FocusGram lacked explicit `data-extraction-rules` configuration. On Android 12+ 
 * **CVSS v3.1 Score:** `3.5` (`CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:N/I:L/A:N`)
 * **CWE Classification:** CWE-926: Improper Export of Android Application Components, CWE-927: Use of Implicit Intent for Sensitive Communication
 * **OWASP MASVS:** MASVS-PLATFORM-2
-* **Target File:** `app/src/main/kotlin/com/ujwal/focusgram/pages/rewarded_ad/AdsterraAdScreen.kt` (Lines 353-389, 426-436)
+* **Target File:** `app/src/standard/kotlin/com/ujwal/focusgram/pages/rewarded_ad/AdsterraAdScreen.kt` (Standard flavor only; excluded from `fdroid`)
 
 #### Vulnerability Description
 In the opt-in rewarded ad container (`AdsterraAdScreen.kt`), ad click events dispatched an unvalidated `Intent.ACTION_VIEW` for clicked URIs, creating risks of unintended dialer or system handler invocations.
@@ -389,7 +389,7 @@ fun handleAdClick(url: String): Boolean {
     return false
 }
 ```
-2. Re-enforced sandboxing flags on the ad WebView: `allowContentAccess = false`, `allowFileAccess = false`, blocking access to the Android filesystem and content providers.
+2. Re-enforced sandboxing flags on the ad WebView: `allowContentAccess = false`, `allowFileAccess = false`, blocking access to the Android filesystem and content providers, plus `DisposableEffect` WebView destruction on exit and complete removal of Adsterra code and domains from the `fdroid` flavor.
 
 * **Retest Status:** **VERIFIED RESOLVED** (Covered in `AdsterraAdFlowTest.kt`)
 
@@ -529,9 +529,9 @@ The earlier baseline review documented these residual risks and boundary assumpt
 4. **Third-Party Ad WebView Mixed Content:** The opt-in rewarded ad container (`AdsterraAdScreen.kt`) configures `mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW` to accommodate syndicated third-party ad network creatives. While `allowFileAccess` and `allowContentAccess` are disabled, network traffic within this specific opt-in container is subject to mixed content loading.
 5. **BiometricPrompt Authentication Gating:** `AppLockScreen` and `ChatLockScreen` utilize AndroidX `BiometricPrompt` as a UI authorization gate (supporting `BIOMETRIC_STRONG` and `BIOMETRIC_WEAK`). Authentication is not bound to a KeyStore `CryptoObject` initialized with `setUserAuthenticationRequired(true)`.
 
-### 4.10 Version 3.1.0 Release Delta Observations
+### 4.10 Version 3.1.0 / 3.1.1 Release Delta Observations
 
-These observations are based on source inspection of commit `bb57a7a0a13a2f43f248aec0ec70e68750d69d02`. They are not represented as independently penetration-tested vulnerabilities.
+These observations are based on source inspection of commit `Will replace once pushed`. They are not represented as independently penetration-tested vulnerabilities.
 
 #### FG-REL-01 — Follow Insights stores social-graph metadata in the local Room database
 * **Classification:** Privacy / local-data hardening risk; no CVSS score assigned because this review did not establish an exploitable remote vulnerability.
@@ -569,11 +569,20 @@ These observations are based on source inspection of commit `bb57a7a0a13a2f43f24
 * **Source basis:** The `isAuthPage()` guards in the four content scripts named above.
 * **Recommended control:** If the intended invariant is that the login DOM must remain entirely uninspected, replace element-based detection with URL/host-only checks and verify auth-flow behavior. Otherwise, narrow the documented invariant to prohibit reading or modifying credential values and continue auditing all script paths for that boundary.
 
+#### FG-REL-07 — Flavor separation, startup network gating, and lifecycle hardening (3.1.1)
+* **Classification:** Privacy, build-isolation, and stability hardening applied in 3.1.1.
+* **Observed behavior:**
+  1. The `fdroid` flavor omits `AdsterraAdScreen.kt`, `AdPreloader.kt`, Adsterra domains in `network_security_config.xml`, `"Originals"` brand icon resources/aliases, and ad-gated feature switches (Media Downloader, Ghost Mode, Follow Insights, and time extensions). In `standard` builds, `AdsterraAdScreen` destroys its `WebView` via `DisposableEffect` when closed and no ad preloading runs outside that screen.
+  2. `RemoteNoticeService.fetchNotice()` (`android/popup.json`) is gated by `!settings.disableAutoUpdateCheck` alongside `UpdateCheckerService`.
+  3. `DmNotificationService` checks cached `isDmNotificationsEnabled` before `startForegroundService` and triggers background transition from `MainActivity.onStop()` (with a short delay cancelled on foreground return), eliminating `ForegroundServiceDidNotStartInTimeException` on deep-link intents.
+  4. `SettingsRepository.ensureFirstRunPersisted()` persists `KEY_IS_FIRST_RUN` on initial read before Room DB creation or version-code writes can mask a fresh install.
+* **Source basis:** `app/build.gradle.kts`, `app/src/fdroid/`, `app/src/standard/`, `FocusGramApp.kt`, `MainActivity.kt`, `DmNotificationService.kt`, and `SettingsRepository.kt`.
+
 ---
 
 ## 5. OWASP MASVS v2.0 Compliance Matrix
 
-**Important scope limitation:** The matrix below is retained from the earlier baseline review. Its verdicts are not a current MASVS compliance claim for version 3.1.0. The release delta review was narrower and identified the local Follow Insights storage and release-build concerns above; a full control-by-control assessment would be required for a current conformity statement.
+**Important scope limitation:** The matrix below is retained from the earlier baseline review. Its verdicts are not a current MASVS compliance claim for version 3.1.1. The release delta review was narrower and identified the local Follow Insights storage and release-build concerns above; a full control-by-control assessment would be required for a current conformity statement.
 
 | MASVS Identifier | Verification Requirement | Verified FocusGram Technical Mechanism | Compliance Verdict |
 | :--- | :--- | :--- | :---: |
@@ -592,23 +601,23 @@ These observations are based on source inspection of commit `bb57a7a0a13a2f43f24
 ## 6. Verification and Empirical Evidence
 
 ### 6.1 Automated Unit Tests
-Executed for the current checkout on December 18, 2026:
+Executed for the 3.1.1 release delta on December 28, 2026:
 ```text
-./gradlew :app:testDebugUnitTest :app:lintDebug
+./gradlew :app:testDebugUnitTest :app:assembleFdroidDebug :app:assembleStandardDebug :app:assembleFdroidRelease :app:assembleStandardRelease --no-daemon
 ```
 * **Result:** Gradle `BUILD SUCCESSFUL`.
-* **Unit tests:** 29 test suites, 209 tests, 0 failures, 0 errors, 0 skipped, parsed from `app/build/test-results/testDebugUnitTest/` XML reports.
-* This confirms the checked-in unit suite passed; it does not prove runtime behavior on a device, test the disabled-setting startup race, or constitute penetration testing.
+* **Unit tests (`testStandardDebugUnitTest`):** 29 test suites, 210 tests, 0 failures, 0 errors, 0 skipped.
+* **Unit tests (`testFdroidDebugUnitTest`):** 29 test suites, 210 tests, 0 failures, 0 errors, 0 skipped.
+* This confirms the checked-in unit suite passed for both distribution flavors; it does not prove runtime behavior on a device or constitute penetration testing.
 
 ### 6.2 Android Lint
-* **Result:** 0 errors and 134 warnings in the current `lintDebug` report.
-* **Report:** `app/build/reports/lint-results-debug.html` and `app/build/reports/lint-results-debug.txt`.
-* The warnings were not individually triaged for this release delta review; a successful lint task is not a clean-lint result.
+* **Release Vital Lint:** `lintVitalFdroidRelease` and `lintVitalStandardRelease` completed cleanly during the release builds above.
+* **Full Debug Lint (`lintDebug`):** Not re-run as part of this 3.1.1 delta update (the prior 3.1.0 `lintDebug` run reported 0 errors and 134 warnings).
 
 ### 6.3 Build and Artifact Verification
-* `assembleDebug` was not run as part of this update. The 3.0.0 APK sizes and artifact claims from the previous report are historical and are not evidence about the 3.1.0 artifact.
-* A minified release build, signed APK/AAB inspection, clean-cache reproducibility check, and installation/smoke test were not performed.
-* The minified release task is specifically unverified because source inspection found `stripGeckoViewNonFreeClasses` modifying GeckoView archives under the shared Gradle user cache (Section 4.10, FG-REL-04). Do not treat a successful unit-test or lint run as release-artifact verification.
+* `assembleFdroidDebug`, `assembleStandardDebug`, `assembleFdroidRelease`, and `assembleStandardRelease` all succeeded with `key.properties` release signing.
+* Binary inspection of `app/build/outputs/apk/fdroid/release/FocusGram-fdroid-v3.1.1-arm64-v8a-release.apk` confirmed zero `MainActivityPolaroid` manifest entries, zero Adsterra strings in DEX, and zero Adsterra domains in compiled XML resources (`standard` release APK retained them as intended).
+* Note: `stripGeckoViewNonFreeClasses` still runs during `minify*WithR8` (Section 4.10, FG-REL-04). Clean-cache reproducibility on F-Droid builders and live device smoke testing were not performed here.
 
 ### 6.4 Verification Not Performed
 No device-level dynamic test, network capture, current GeckoView advisory/CVE review, dependency checksum/provenance validation, or independent third-party assessment was performed for this update.
@@ -617,7 +626,7 @@ No device-level dynamic test, network capture, current GeckoView advisory/CVE re
 
 ## 7. Attestation and Final Audit Conclusion
 
-This document records a maintainer-directed, AI-assisted source review of the 3.1.0 release delta at commit `bb57a7a0a13a2f43f248aec0ec70e68750d69d02`, plus passing unit-test and Lint tasks. It is not an independent security audit, penetration-test report, signed-artifact attestation, or claim of current OWASP MASVS compliance.
+This document records a maintainer-directed, AI-assisted source review of the 3.1.1 release delta at commit `Will replace once pushed`, plus passing unit-test and debug/release build tasks. It is not an independent security audit, penetration-test report, signed-artifact attestation, or claim of current OWASP MASVS compliance.
 
 The reviewed delta makes Follow Insights an on-device feature, but its saved social-graph metadata is stored in the app-private Room database without database-level encryption; avatar hydration makes direct credential-free requests to Instagram CDNs. The extension's feature-enable defaults require cold-start validation. Separately, the minified release task mutates GeckoView archives in the shared Gradle cache, and the 3.1.0 GeckoView advisory status has not been assessed. The previous report's absolute statement of zero DOM queries on authentication pages was also incorrect; reviewed guards check for auth-control element presence but do not read those controls' values.
 

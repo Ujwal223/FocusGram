@@ -8,7 +8,9 @@ import com.ujwal.focusgram.core.engine.GeckoRuntimeManager
 import com.ujwal.focusgram.core.security.EncryptedStorage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Application entry point managing process isolation, storage singletons, and engine pre-warming.
@@ -53,29 +55,36 @@ class FocusGramApp : Application() {
 
         // Pre-warming GeckoRuntime and mounting Content Engine on Main avoids cold-start frame drops
         // when the primary WebView composable binds to the session manager.
-        applicationScope.launch(Dispatchers.Main) {
+        applicationScope.launch(Dispatchers.IO) {
             try {
-                val manager = GeckoRuntimeManager.getInstance(this@FocusGramApp)
-                manager.extensionManager.initializeContentBlocker()
+                settingsRepository.ensureFirstRunPersisted()
+                val settings = settingsRepository.settingsFlow.first()
+                com.ujwal.focusgram.feature.notifications.DmNotificationManager
+                    .getInstance(this@FocusGramApp)
+                    .setDmNotificationsEnabledSync(settings.dmNotificationsEnabled)
 
-                val settings = settingsRepository.getSettingsSync()
-                val updateNoticePending = !settings.isMigrationCompleted &&
-                    !settings.isMigrationDeclined &&
-                    com.ujwal.focusgram.core.datastore.LegacyUpdateDetector.hasLegacyData(this@FocusGramApp)
+                withContext(Dispatchers.Main) {
+                    val manager = GeckoRuntimeManager.getInstance(this@FocusGramApp)
+                    manager.extensionManager.initializeContentBlocker()
 
-                if (!updateNoticePending && !settings.isFirstRun) {
-                    val initialUrl = when {
-                        settings.minimalModeEnabled -> "https://www.instagram.com/direct/inbox/"
-                        settings.startupPage == "following" -> "https://www.instagram.com/?variant=following"
-                        settings.startupPage == "favorites" -> "https://www.instagram.com/?variant=favorites"
-                        settings.startupPage == "direct" -> "https://www.instagram.com/direct/inbox/"
-                        else -> com.ujwal.focusgram.core.engine.GeckoSessionManager.DEFAULT_URL
+                    val updateNoticePending = !settings.isMigrationCompleted &&
+                        !settings.isMigrationDeclined &&
+                        com.ujwal.focusgram.core.datastore.LegacyUpdateDetector.hasLegacyData(this@FocusGramApp)
+
+                    if (!updateNoticePending && !settings.isFirstRun) {
+                        val initialUrl = when {
+                            settings.minimalModeEnabled -> "https://www.instagram.com/direct/inbox/"
+                            settings.startupPage == "following" -> "https://www.instagram.com/?variant=following"
+                            settings.startupPage == "favorites" -> "https://www.instagram.com/?variant=favorites"
+                            settings.startupPage == "direct" -> "https://www.instagram.com/direct/inbox/"
+                            else -> com.ujwal.focusgram.core.engine.GeckoSessionManager.DEFAULT_URL
+                        }
+                        manager.sessionManager.openAndLoad(initialUrl)
+                        Log.i(TAG, "GeckoRuntime, session, and startup page preloaded successfully.")
+                    } else {
+                        manager.sessionManager.openSessionWithoutLoading()
+                        Log.i(TAG, "GeckoRuntime & Content Blocker initialized successfully; session held in standby mode.")
                     }
-                    manager.sessionManager.openAndLoad(initialUrl)
-                    Log.i(TAG, "GeckoRuntime, session, and startup page preloaded successfully.")
-                } else {
-                    manager.sessionManager.openSessionWithoutLoading()
-                    Log.i(TAG, "GeckoRuntime & Content Blocker initialized successfully; session held in standby mode.")
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Initialization error in background scope: ${e.message}", e)

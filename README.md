@@ -49,7 +49,7 @@ FocusGram fixes this without modifying Instagram's app or using private APIs. It
 | **Link Tracking** | Appends tracking tags (`igsh`, `fbclid`) | Automatically stripped before opening or sharing |
 | **DM File Sharing** | Standard Instagram sharing options | Send and save additional document, media, font, ebook, and code formats |
 | **Follow Insights** | No tracked-account follow history | Track follower and following changes for selected accounts |
-| **Data Privacy** | Telemetry and tracking | Zero tracking, zero analytics, 100% on-device |
+| **Data Privacy** | Telemetry and tracking | Zero FocusGram telemetry or analytics; core runs 100% on-device |
 
 ---
 
@@ -83,7 +83,8 @@ FocusGram fixes this without modifying Instagram's app or using private APIs. It
         <li><b>Biometric & PIN App Lock</b>: Secure the entire app behind Android Keystore authentication.</li>
         <li><b>Individual Chat Lock</b>: Lock specific sensitive direct message conversations with separate PINs.</li>
         <li><b>Link Sanitizer</b>: Strips <code>fbclid</code> and tracking parameters before sharing.</li>
-        <li><b>Zero Data Transmission</b>: No telemetry, no analytics, no third-party network SDKs.</li>
+        <li><b>Zero FocusGram Telemetry</b>: No analytics, no crash reporting SDKs, and no user data sent by FocusGram.</li>
+        <li><b>Free Core + Optional Ad-Gated Extras</b>: All core focus, blocking, screen-time, and privacy features are free. Optional extras (<b>Media Downloader</b>, <b>Ghost Mode</b>, <b>Follow Insights</b>, <b>re-enabling the Ad Blocker</b>, and <b>extending expired session/daily limits</b>) are gated behind an isolated Adsterra rewarded-ad WebView that makes ad requests only while that screen is open (and can be disabled in Developer Options).</li>
       </ul>
     </td>
     <td width="50%">
@@ -134,10 +135,13 @@ cd FocusGram
 ./gradlew :app:assembleDebug
 
 # Build standard release APKs (Universal & ABI splits)
-./gradlew :app:assembleRelease
+./gradlew :app:assembleStandardRelease
+
+# Build F-Droid release APKs (without Originals brand icons)
+./gradlew :app:assembleFdroidRelease
 
 # Build uncloned edition with official package name (com.instagram.android)
-./gradlew :app:assembleRelease -PuseInstaPackage=true
+./gradlew :app:assembleStandardRelease -PuseInstaPackage=true
 
 # Or launch the interactive build selector
 ./build-release.sh
@@ -153,7 +157,7 @@ cd FocusGram
 
 - **Zero Credential Interception**: The login interface is rendered inside GeckoView as a sealed black box. FocusGram's Kotlin codebase cannot inspect, intercept, or log passwords or 2FA codes.
 - **Strictly Local Storage**: All settings, screen time stats, and session records stay encrypted on your phone.
-- **No Third-Party SDKs**: Zero Google Firebase, zero analytics, zero crash reporting services, and zero network calls from Kotlin to external servers.
+- **No Analytics or Telemetry SDKs**: Zero Google Firebase, zero analytics, and zero crash reporting services. All core features make no ad requests; only the optional Adsterra rewarded-ad WebView makes ad requests, and strictly while that screen is open.
 
 ### Independent Security Audit (AI Agents)
 

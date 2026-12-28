@@ -537,6 +537,10 @@ class DmNotificationService : Service() {
         const val INBOX_URL = "https://www.instagram.com/direct/inbox/?focusgram_bg_dm=1"
 
         private const val HEARTBEAT_INTERVAL_MS = 2 * 60 * 1000L
+        private const val BACKGROUND_START_DELAY_MS = 350L
+
+        private val lifecycleHandler = Handler(Looper.getMainLooper())
+        private var pendingBackgroundStart: Runnable? = null
 
         const val ACTION_STOP = "com.ujwal.focusgram.action.STOP_DM_SERVICE"
         const val ACTION_RELOAD = "com.ujwal.focusgram.action.RELOAD_DM_SERVICE"
@@ -557,7 +561,12 @@ class DmNotificationService : Service() {
 
         fun start(context: Context) {
             try {
-                if (DmNotificationManager.getInstance(context).isAppInForeground) {
+                val manager = DmNotificationManager.getInstance(context)
+                if (!manager.isDmNotificationsEnabled) {
+                    Log.d(TAG, "Not starting DM listener because DM notifications are disabled.")
+                    return
+                }
+                if (manager.isAppInForeground) {
                     Log.d(TAG, "Not starting DM listener while the interactive app is visible.")
                     return
                 }
@@ -584,24 +593,47 @@ class DmNotificationService : Service() {
 
         fun onAppForegroundChanged(context: Context, isForeground: Boolean) {
             try {
+                val appContext = context.applicationContext
+                pendingBackgroundStart?.let { lifecycleHandler.removeCallbacks(it) }
+                pendingBackgroundStart = null
+
                 if (isForeground) {
                     // Do not leave a second Gecko session or persistent listener
                     // notification alive while the interactive app is visible.
-                    // stopService does not enqueue a new start command, which is
-                    // crucial if Android is still creating an FGS from an older
-                    // request.
-                    context.stopService(Intent(context, DmNotificationService::class.java))
+                    // Cancelling pendingBackgroundStart above avoids racing an
+                    // unstarted FGS with stopService().
+                    appContext.stopService(Intent(appContext, DmNotificationService::class.java))
                     return
                 }
-                DmNotificationManager.getInstance(context).isAppInForeground = false
-                val intent = Intent(context, DmNotificationService::class.java).apply {
-                    action = ACTION_APP_BACKGROUND
+
+                val manager = DmNotificationManager.getInstance(appContext)
+                manager.isAppInForeground = false
+                if (!manager.isDmNotificationsEnabled) {
+                    return
                 }
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    ContextCompat.startForegroundService(context, intent)
-                } else {
-                    context.startService(intent)
+
+                // Delay slightly so quick activity transitions (e.g. deep-link VIEW intents)
+                // do not start and immediately stop a foreground service before startForeground().
+                val runnable = Runnable {
+                    pendingBackgroundStart = null
+                    if (manager.isAppInForeground || !manager.isDmNotificationsEnabled) {
+                        return@Runnable
+                    }
+                    try {
+                        val intent = Intent(appContext, DmNotificationService::class.java).apply {
+                            action = ACTION_APP_BACKGROUND
+                        }
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            ContextCompat.startForegroundService(appContext, intent)
+                        } else {
+                            appContext.startService(intent)
+                        }
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Failed delayed DmNotificationService start: ${e.message}")
+                    }
                 }
+                pendingBackgroundStart = runnable
+                lifecycleHandler.postDelayed(runnable, BACKGROUND_START_DELAY_MS)
             } catch (e: Exception) {
                 Log.w(TAG, "Failed to dispatch onAppForegroundChanged ($isForeground): ${e.message}")
             }

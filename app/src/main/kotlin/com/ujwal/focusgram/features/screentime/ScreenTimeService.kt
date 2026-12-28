@@ -25,6 +25,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -55,24 +56,12 @@ class ScreenTimeService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        isServiceRunning = true
         createNotificationChannel()
         createIntervalNotificationChannel()
 
-        // If service is cold-started or recreated while an active session exists, sync persisted progress immediately
-        try {
-            val activeSession = FocusGramApp.instance.settingsRepository.getSettingsSync()
-            if (activeSession.activeSessionIsActive && activeSession.activeSessionElapsedSeconds > 0) {
-                sessionSeconds = activeSession.activeSessionElapsedSeconds
-                if (activeSession.activeSessionDurationMinutes > 0) {
-                    sessionDurationMinutes = activeSession.activeSessionDurationMinutes
-                }
-                sessionStartTime = System.currentTimeMillis() - (sessionSeconds * 1000L)
-            }
-        } catch (_: Exception) {}
-
         val initialTitle = "Session Timer"
-        val useChrono = sessionStartTime > 0L
-        val initialNotification = buildNotification(initialTitle, getSessionSubtitle(false), useChronometer = useChrono)
+        val initialNotification = buildNotification(initialTitle, getSessionSubtitle(false), useChronometer = false)
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 ServiceCompat.startForeground(
@@ -91,7 +80,27 @@ class ScreenTimeService : Service() {
             } catch (fallbackEx: Exception) {
                 Log.e(TAG, "Fallback startForeground failed: ${fallbackEx.message}", fallbackEx)
                 stopSelf()
+                return
             }
+        }
+
+        // Hydrate any persisted active session off the main thread to avoid startup ANRs.
+        serviceScope.launch(Dispatchers.IO) {
+            try {
+                val activeSession = FocusGramApp.instance.settingsRepository.settingsFlow.first()
+                if (sessionStartTime == 0L && activeSession.activeSessionIsActive && activeSession.activeSessionElapsedSeconds > 0) {
+                    sessionSeconds = activeSession.activeSessionElapsedSeconds
+                    if (activeSession.activeSessionDurationMinutes > 0) {
+                        sessionDurationMinutes = activeSession.activeSessionDurationMinutes
+                    }
+                    sessionStartTime = System.currentTimeMillis() - (sessionSeconds * 1000L)
+                    withContext(Dispatchers.Main) {
+                        if (isServiceRunning) {
+                            updateSessionNotification(useChronometer = true)
+                        }
+                    }
+                }
+            } catch (_: Exception) {}
         }
     }
 
@@ -156,6 +165,7 @@ class ScreenTimeService : Service() {
     }
 
     override fun onDestroy() {
+        isServiceRunning = false
         super.onDestroy()
         stopTracking()
         try {
@@ -365,6 +375,8 @@ class ScreenTimeService : Service() {
 
     companion object {
         private const val TAG = "ScreenTimeService"
+        @Volatile
+        var isServiceRunning: Boolean = false
         const val CHANNEL_ID = "focusgram_session_timer"
         const val CHANNEL_INTERVAL_ID = "focusgram_interval_alerts"
         const val NOTIFICATION_ID = 1001
@@ -403,6 +415,7 @@ class ScreenTimeService : Service() {
         }
 
         fun pauseSession(context: Context, elapsedSeconds: Int = -1, sessionDurationMinutes: Int = 0) {
+            if (!isServiceRunning) return
             try {
                 val intent = Intent(context, ScreenTimeService::class.java).apply {
                     action = ACTION_PAUSE
@@ -435,6 +448,7 @@ class ScreenTimeService : Service() {
         }
 
         fun updateRoute(context: Context, isReels: Boolean) {
+            if (!isServiceRunning) return
             val intent = Intent(context, ScreenTimeService::class.java).apply {
                 action = ACTION_UPDATE_ROUTE
                 putExtra(EXTRA_IS_REELS, isReels)
@@ -451,16 +465,10 @@ class ScreenTimeService : Service() {
                 val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
                 manager?.cancel(NOTIFICATION_ID)
             } catch (_: Exception) {}
-            val intent = Intent(context, ScreenTimeService::class.java).apply {
-                action = ACTION_STOP
-            }
+            if (!isServiceRunning) return
             try {
-                context.startService(intent)
-            } catch (_: Exception) {
-                try {
-                    context.stopService(Intent(context, ScreenTimeService::class.java))
-                } catch (_: Exception) {}
-            }
+                context.stopService(Intent(context, ScreenTimeService::class.java))
+            } catch (_: Exception) {}
         }
     }
 }

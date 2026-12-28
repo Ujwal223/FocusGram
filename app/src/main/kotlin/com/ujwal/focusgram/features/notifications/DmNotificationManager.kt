@@ -43,6 +43,9 @@ class DmNotificationManager private constructor(private val context: Context) {
     var isAppInForeground: Boolean = false
 
     @Volatile
+    var isDmNotificationsEnabled: Boolean = false
+
+    @Volatile
     private var lastReportedBadgeCount: Int = 0
 
     @Volatile
@@ -51,8 +54,18 @@ class DmNotificationManager private constructor(private val context: Context) {
     private val unreadCountByThread = java.util.concurrent.ConcurrentHashMap<String, Int>()
     private val hasPlusByThread = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
 
+    private val servicePrefs by lazy {
+        context.getSharedPreferences(SERVICE_PREFS_NAME, Context.MODE_PRIVATE)
+    }
+
     init {
+        isDmNotificationsEnabled = servicePrefs.getBoolean(KEY_DM_NOTIFICATIONS_ENABLED_CACHE, false)
         createNotificationChannels()
+    }
+
+    fun setDmNotificationsEnabledSync(enabled: Boolean) {
+        isDmNotificationsEnabled = enabled
+        servicePrefs.edit().putBoolean(KEY_DM_NOTIFICATIONS_ENABLED_CACHE, enabled).apply()
     }
 
     /**
@@ -495,6 +508,8 @@ class DmNotificationManager private constructor(private val context: Context) {
 
     companion object {
         private const val TAG = "DmNotificationManager"
+        private const val SERVICE_PREFS_NAME = "focusgram_dm_service_prefs"
+        private const val KEY_DM_NOTIFICATIONS_ENABLED_CACHE = "dm_notifications_enabled"
         const val CHANNEL_ID_MESSAGES = "focusgram_dm_notifications"
         const val CHANNEL_ID_SERVICE = "focusgram_dm_service_channel"
         const val EXTRA_TARGET_URL = "com.ujwal.focusgram.EXTRA_TARGET_URL"

@@ -31,7 +31,8 @@ class ChatLockAndAppIconTest {
     @Test
     fun testAppIconOptionsCompleteness() {
         val options = AppIconManager.IconOption.values()
-        assertEquals(13, options.size)
+        val expectedCount = if (BuildConfig.INCLUDE_ORIGINAL_ICONS) 13 else 9
+        assertEquals(expectedCount, options.size)
 
         val ids = options.map { it.id }.toSet()
         // Core icons
@@ -47,11 +48,19 @@ class ChatLockAndAppIconTest {
         assertTrue(ids.contains("metal"))
         assertTrue(ids.contains("scribble"))
 
-        // Originals (Historical Brand Icons)
-        assertTrue(ids.contains("polaroid"))
-        assertTrue(ids.contains("viewfinder"))
-        assertTrue(ids.contains("minimalist"))
-        assertTrue(ids.contains("vibrant"))
+        // Originals (Historical Brand Icons) are included only in standard builds, never F-Droid
+        if (BuildConfig.INCLUDE_ORIGINAL_ICONS) {
+            assertTrue(ids.contains("polaroid"))
+            assertTrue(ids.contains("viewfinder"))
+            assertTrue(ids.contains("minimalist"))
+            assertTrue(ids.contains("vibrant"))
+        } else {
+            assertFalse(ids.contains("polaroid"))
+            assertFalse(ids.contains("viewfinder"))
+            assertFalse(ids.contains("minimalist"))
+            assertFalse(ids.contains("vibrant"))
+            assertTrue(options.none { it.category == "Originals" })
+        }
 
         options.forEach { option ->
             assertTrue(option.aliasSuffix.startsWith("MainActivity"))
@@ -65,10 +74,14 @@ class ChatLockAndAppIconTest {
         assertEquals("Modern Insta", AppIconManager.IconOption.REDESIGN.displayName)
         assertEquals(AppIconManager.IconOption.PITCH_BLACK, AppIconManager.IconOption.fromId("pitch_black"))
         assertEquals(AppIconManager.IconOption.ALL_WHITE, AppIconManager.IconOption.fromId("all_white"))
-        assertEquals(AppIconManager.IconOption.POLAROID, AppIconManager.IconOption.fromId("polaroid"))
-        assertEquals(AppIconManager.IconOption.VIEWFINDER, AppIconManager.IconOption.fromId("viewfinder"))
-        assertEquals(AppIconManager.IconOption.MINIMALIST, AppIconManager.IconOption.fromId("minimalist"))
-        assertEquals(AppIconManager.IconOption.VIBRANT, AppIconManager.IconOption.fromId("vibrant"))
+        if (BuildConfig.INCLUDE_ORIGINAL_ICONS) {
+            assertEquals("polaroid", AppIconManager.IconOption.fromId("polaroid").id)
+            assertEquals("viewfinder", AppIconManager.IconOption.fromId("viewfinder").id)
+            assertEquals("minimalist", AppIconManager.IconOption.fromId("minimalist").id)
+            assertEquals("vibrant", AppIconManager.IconOption.fromId("vibrant").id)
+        } else {
+            assertEquals(AppIconManager.IconOption.DEFAULT, AppIconManager.IconOption.fromId("polaroid"))
+        }
         assertEquals(AppIconManager.IconOption.DEFAULT, AppIconManager.IconOption.fromId("unknown_id"))
     }
 

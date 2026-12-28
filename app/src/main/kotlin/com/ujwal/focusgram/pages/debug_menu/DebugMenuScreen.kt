@@ -300,12 +300,14 @@ fun DebugMenuScreen(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Button(
-                            onClick = onSimulateUpdate,
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = ButtonDefaults.buttonColors(containerColor = InstagramBlue)
-                        ) {
-                            Text("Simulate Update Available (v3.1.0)")
+                        if (com.ujwal.focusgram.BuildConfig.ENABLE_IN_APP_UPDATER) {
+                            Button(
+                                onClick = onSimulateUpdate,
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = ButtonDefaults.buttonColors(containerColor = InstagramBlue)
+                            ) {
+                                Text("Simulate Update Available (v3.1.1)")
+                            }
                         }
                         Button(
                             onClick = onSimulateNotice,

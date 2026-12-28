@@ -24,7 +24,25 @@ private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(na
  */
 class SettingsRepository(private val context: Context) {
 
-    fun getSettingsSync(): FocusSettings = runBlocking { settingsFlow.first() }
+    fun getSettingsSync(): FocusSettings = runBlocking {
+        settingsFlow.first()
+    }
+
+    /**
+     * Persists the initial first-run flag once on a background dispatcher before
+     * Room DB creation or version-code writes populate storage.
+     */
+    suspend fun ensureFirstRunPersisted() {
+        context.dataStore.edit { prefs ->
+            if (prefs[KEY_IS_FIRST_RUN] == null) {
+                val hasExistingPreferences = prefs.asMap().isNotEmpty()
+                val hasExistingDatabase = context.getDatabasePath("focusgram_master.db").exists()
+                val inferred = latchedFirstRun ?: (!hasExistingPreferences && !hasExistingDatabase)
+                latchedFirstRun = inferred
+                prefs[KEY_IS_FIRST_RUN] = inferred
+            }
+        }
+    }
 
     val settingsFlow: Flow<FocusSettings> = context.dataStore.data.map { prefs ->
         FocusSettings(
@@ -68,10 +86,10 @@ class SettingsRepository(private val context: Context) {
             appLockEnabled = prefs[KEY_APP_LOCK_ENABLED] ?: false,
             biometricEnabled = prefs[KEY_BIOMETRIC_ENABLED] ?: false,
             autoLockOnBackground = prefs[KEY_AUTO_LOCK_BACKGROUND] ?: true,
-            isFirstRun = prefs[KEY_IS_FIRST_RUN] ?: run {
+            isFirstRun = prefs[KEY_IS_FIRST_RUN] ?: latchedFirstRun ?: run {
                 val hasExistingPreferences = prefs.asMap().isNotEmpty()
                 val hasExistingDatabase = context.getDatabasePath("focusgram_master.db").exists()
-                !hasExistingPreferences && !hasExistingDatabase
+                (!hasExistingPreferences && !hasExistingDatabase).also { latchedFirstRun = it }
             },
 
             startupPage = prefs[KEY_STARTUP_PAGE] ?: "home",
@@ -174,13 +192,18 @@ class SettingsRepository(private val context: Context) {
                 }
             }
         }
-        if (enabled) {
-            com.ujwal.focusgram.feature.notifications.DmNotificationService.stop(context)
+        val dmRestoredEnabled = if (enabled) {
+            false
         } else {
             val prefs = context.dataStore.data.first()
-            if (prefs[KEY_DM_NOTIFICATIONS_ENABLED] == true) {
-                com.ujwal.focusgram.feature.notifications.DmNotificationService.start(context)
-            }
+            prefs[KEY_DM_NOTIFICATIONS_ENABLED] == true
+        }
+        com.ujwal.focusgram.feature.notifications.DmNotificationManager.getInstance(context)
+            .setDmNotificationsEnabledSync(dmRestoredEnabled)
+        if (enabled) {
+            com.ujwal.focusgram.feature.notifications.DmNotificationService.stop(context)
+        } else if (dmRestoredEnabled) {
+            com.ujwal.focusgram.feature.notifications.DmNotificationService.start(context)
         }
     }
     suspend fun setHideNotesTray(enabled: Boolean) = setBoolean(KEY_HIDE_NOTES_TRAY, enabled)
@@ -404,12 +427,14 @@ class SettingsRepository(private val context: Context) {
     suspend fun setChatBiometricEnabled(enabled: Boolean) = setBoolean(KEY_CHAT_BIOMETRIC_ENABLED, enabled)
 
     suspend fun setFirstRunCompleted() {
+        latchedFirstRun = false
         context.dataStore.edit { prefs ->
             prefs[KEY_IS_FIRST_RUN] = false
         }
     }
 
     suspend fun resetFirstRun() {
+        latchedFirstRun = true
         context.dataStore.edit { prefs ->
             prefs[KEY_IS_FIRST_RUN] = true
         }
@@ -426,7 +451,11 @@ class SettingsRepository(private val context: Context) {
     suspend fun setDmExtendedFileUploadEnabled(enabled: Boolean) = setBoolean(KEY_DM_EXTENDED_FILE_UPLOAD_ENABLED, enabled)
     suspend fun setFollowTrackerEnabled(enabled: Boolean) = setBoolean(KEY_FOLLOW_TRACKER_ENABLED, enabled)
 
-    suspend fun setDmNotificationsEnabled(enabled: Boolean) = setBoolean(KEY_DM_NOTIFICATIONS_ENABLED, enabled)
+    suspend fun setDmNotificationsEnabled(enabled: Boolean) {
+        com.ujwal.focusgram.feature.notifications.DmNotificationManager.getInstance(context)
+            .setDmNotificationsEnabledSync(enabled)
+        setBoolean(KEY_DM_NOTIFICATIONS_ENABLED, enabled)
+    }
     suspend fun setDmNotificationPreview(enabled: Boolean) = setBoolean(KEY_DM_NOTIFICATION_PREVIEW, enabled)
     suspend fun setDmRecentMessageHashes(hashesJson: String) = setString(KEY_DM_RECENT_MESSAGE_HASHES, hashesJson)
 
@@ -442,6 +471,9 @@ class SettingsRepository(private val context: Context) {
     }
 
     companion object {
+        @Volatile
+        private var latchedFirstRun: Boolean? = null
+
         val KEY_NO_ADS = booleanPreferencesKey("no_ads")
         val KEY_NO_STORIES = booleanPreferencesKey("no_stories")
         val KEY_NO_REELS = booleanPreferencesKey("no_reels")

@@ -28,6 +28,8 @@ class DmBootReceiver : BroadcastReceiver() {
             try {
                 val repository = SettingsRepository(context)
                 val settings = repository.getSettingsSync()
+                DmNotificationManager.getInstance(context)
+                    .setDmNotificationsEnabledSync(settings.dmNotificationsEnabled)
                 if (settings.dmNotificationsEnabled) {
                     Log.i(TAG, "DM notifications are enabled. Restarting DmNotificationService...")
                     DmNotificationService.start(context)

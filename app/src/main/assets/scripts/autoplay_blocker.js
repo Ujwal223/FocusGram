@@ -29,11 +29,21 @@
     window.__fgAutoplayPatched = true;
 
     const allowedVideos = new WeakSet();
+    let lastTrustedDmTapMs = 0;
 
     function isReelVideo() {
         try {
             const path = (window.location.pathname || '').toLowerCase();
             return path.startsWith('/reel') || path.includes('/reel');
+        } catch (_) {
+            return false;
+        }
+    }
+
+    function isDirectThreadPath() {
+        try {
+            const path = (window.location.pathname || '').toLowerCase();
+            return path.startsWith('/direct/t/') || path.startsWith('/direct/threads/');
         } catch (_) {
             return false;
         }
@@ -48,12 +58,28 @@
         }
     }
 
-    function shouldBlock() {
+    function isUserOpenedMediaPlayer(videoEl) {
+        if (!videoEl) return false;
+        try {
+            if (videoEl.closest && videoEl.closest('[role="dialog"], [aria-modal="true"]')) {
+                return true;
+            }
+            if (isDirectThreadPath() && (Date.now() - lastTrustedDmTapMs) < 8000) {
+                return true;
+            }
+        } catch (_) {}
+        return false;
+    }
+
+    function shouldBlock(videoEl) {
         if (isReelVideo()) return false;
         const config = window.__FOCUSGRAM_CONFIG__ || {};
         // If "Block Reels & Short Videos" is active, block autoplay for home feed videos
         if (isHomeFeed() && (config.hideReels || config.noReels)) {
             return true;
+        }
+        if (isUserOpenedMediaPlayer(videoEl)) {
+            return false;
         }
         return config.blockAutoplay !== false;
     }
@@ -91,7 +117,7 @@
                     return Promise.resolve();
                 }
 
-                if (!shouldBlock()) {
+                if (!shouldBlock(this)) {
                     return originalPlay.apply(this, arguments);
                 }
 
@@ -115,8 +141,11 @@
     ['click', 'pointerup'].forEach((eventType) => {
         document.addEventListener(eventType, function (e) {
             if (!e.isTrusted) return;
+            if (isDirectThreadPath()) {
+                lastTrustedDmTapMs = Date.now();
+            }
             // Ignore interaction when tapping surrounding action buttons or comments.
-            if (e.target.closest('button[aria-label="Like"], button[aria-label="Comment"], button[aria-label="Share"], a[role="link"]:not(:has(video))')) {
+            if (!isDirectThreadPath() && e.target.closest('button[aria-label="Like"], button[aria-label="Comment"], button[aria-label="Share"], a[role="link"]:not(:has(video))')) {
                 return;
             }
             // If "Block Reels & Short Videos" is on, do not permit manual tap-to-play on feed videos

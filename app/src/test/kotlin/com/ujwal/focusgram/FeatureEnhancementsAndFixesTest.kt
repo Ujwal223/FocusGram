@@ -574,7 +574,7 @@ class FeatureEnhancementsAndFixesTest {
 
     @Test
     fun testAdRetryUpdatePreservationAndVersionBump() {
-        val adFile = getFile("src/main/kotlin/com/ujwal/focusgram/pages/rewarded_ad/AdsterraAdScreen.kt").readText()
+        val adFile = getFile("src/standard/kotlin/com/ujwal/focusgram/pages/rewarded_ad/AdsterraAdScreen.kt").readText()
         assertTrue("Failed ads must receive exactly one automatic reload before blocked state",
             adFile.contains("var adRetryCount") &&
                 adFile.contains("if (adRetryCount == 0)") &&
@@ -589,12 +589,12 @@ class FeatureEnhancementsAndFixesTest {
 
         val gradleFile = getFile("build.gradle.kts").readText()
         assertTrue("App base version must advance without decreasing version code",
-            gradleFile.contains("versionCode = 301") &&
-                gradleFile.contains("versionName = \"3.1.0\""))
+            gradleFile.contains("versionCode = 302") &&
+                gradleFile.contains("versionName = \"3.1.1\""))
 
         val updateCheckerFile = getFile("src/main/kotlin/com/ujwal/focusgram/features/updates/UpdateCheckerService.kt").readText()
         assertTrue("Update checker fallback version must match app version",
-            updateCheckerFile.contains("\"3.1.0\""))
+            updateCheckerFile.contains("\"3.1.1\""))
     }
 
     @Test
@@ -632,5 +632,71 @@ class FeatureEnhancementsAndFixesTest {
         assertTrue("The app shell must display all grouped reports in the combined report sheet",
             shellFile.contains("activeCombinedFollowDiffResults = reports") &&
                 shellFile.contains("results = activeCombinedFollowDiffResults"))
+    }
+
+    @Test
+    fun testTesterReportRegressionsAndFdroidCompliance() {
+        val mainActivity = getFile("src/main/kotlin/com/ujwal/focusgram/app/MainActivity.kt").readText()
+        assertFalse("MainActivity must not trigger foreground DM service in onPause",
+            mainActivity.contains("override fun onPause()"))
+        assertTrue("MainActivity must trigger background DM notification check in onStop when not rotating",
+            mainActivity.contains("!isChangingConfigurations") &&
+                mainActivity.contains("DmNotificationService.onAppForegroundChanged(this, false)"))
+
+        val dmService = getFile("src/main/kotlin/com/ujwal/focusgram/features/notifications/DmNotificationService.kt").readText()
+        assertTrue("DmNotificationService must check isDmNotificationsEnabled before starting foreground service",
+            dmService.contains("!manager.isDmNotificationsEnabled"))
+
+        val repo = getFile("src/main/kotlin/com/ujwal/focusgram/core/datastore/SettingsRepository.kt").readText()
+        assertTrue("SettingsRepository must persist initial first-run state before startup writes",
+            repo.contains("ensureFirstRunPersisted()"))
+
+        val shell = getFile("src/main/kotlin/com/ujwal/focusgram/app/shell/FocusGramApp.kt").readText()
+        assertTrue("FocusGramApp must not write lastKnownVersionCode while isFirstRun is true",
+            shell.contains("if (!settings.isFirstRun)"))
+        assertTrue("FocusGramApp must gate remoteNoticeService.fetchNotice() behind disableAutoUpdateCheck",
+            shell.indexOf("remoteNoticeService.fetchNotice()") > shell.indexOf("if (!settings.disableAutoUpdateCheck)"))
+        assertTrue("FollowInsightsScreen reward callback must run action directly when adRewardsEnabled is false",
+            shell.contains("if (com.ujwal.focusgram.BuildConfig.ENABLE_REWARDED_ADS && settings.adRewardsEnabled) {\n                                        adRewardAction = action"))
+
+        val adScreen = getFile("src/standard/kotlin/com/ujwal/focusgram/pages/rewarded_ad/AdsterraAdScreen.kt").readText()
+        assertTrue("AdsterraAdScreen must dispose its WebView on exit",
+            adScreen.contains("DisposableEffect(Unit)") && adScreen.contains("destroy()"))
+
+        val fdroidNetworkConfig = getFile("src/fdroid/res/xml/network_security_config.xml").readText()
+        assertFalse("F-Droid network_security_config must not include Adsterra domains",
+            fdroidNetworkConfig.contains("effectivecpmnetwork.com") || fdroidNetworkConfig.contains("highperformanceformat.com") || fdroidNetworkConfig.contains("adsterra.com"))
+
+        val settingsScreen = getFile("src/main/kotlin/com/ujwal/focusgram/pages/settings/SettingsScreen.kt").readText()
+        assertTrue("F-Droid Settings must label unavailable ad-gated features",
+            settingsScreen.contains("Not available in F-Droid flavour"))
+        assertTrue("F-Droid Custom Icons must direct users to GitHub version for Originals",
+            settingsScreen.contains("For original icons, download GitHub version of the app"))
+        assertTrue("F-Droid Developer Options must exclude the rewarded ad engine switch",
+            settingsScreen.contains("if (com.ujwal.focusgram.BuildConfig.ENABLE_REWARDED_ADS)"))
+
+        val contentJs = getFile("src/main/assets/extensions/content-engine/focusgram_content.js").readText()
+        assertTrue("focusgram_content.js must detect unauthenticated root landing splash and redirect to login",
+            contentJs.contains("isUnauthenticatedLandingSplash") && contentJs.contains("redirectSplashToLoginIfNeeded"))
+        assertTrue("focusgram_content.js must allow user-opened DM reel players even when Block Video Autoplay is on",
+            contentJs.contains("isUserOpenedMediaPlayer") && contentJs.contains("isDirectThreadPath"))
+
+        val autoplayJs = getFile("src/main/assets/scripts/autoplay_blocker.js").readText()
+        assertTrue("autoplay_blocker.js must allow user-opened DM reel players even when Block Video Autoplay is on",
+            autoplayJs.contains("isUserOpenedMediaPlayer") && autoplayJs.contains("isDirectThreadPath"))
+
+        val screenTimeService = getFile("src/main/kotlin/com/ujwal/focusgram/features/screentime/ScreenTimeService.kt").readText()
+        assertFalse("ScreenTimeService.onCreate must not call blocking getSettingsSync on main thread",
+            screenTimeService.contains("getSettingsSync()"))
+        assertTrue("ScreenTimeService must guard stopSession/pauseSession with isServiceRunning",
+            screenTimeService.contains("if (!isServiceRunning) return"))
+
+        val updateCheckerFile = getFile("src/main/kotlin/com/ujwal/focusgram/features/updates/UpdateCheckerService.kt").readText()
+        assertTrue("UpdateCheckerService must respect ENABLE_IN_APP_UPDATER build flag",
+            updateCheckerFile.contains("ENABLE_IN_APP_UPDATER"))
+        assertTrue("SettingsScreen must gate Check for Updates behind ENABLE_IN_APP_UPDATER",
+            settingsScreen.contains("ENABLE_IN_APP_UPDATER"))
+        assertTrue("FocusGramApp must gate startup UpdateCheckerService behind ENABLE_IN_APP_UPDATER",
+            shell.contains("ENABLE_IN_APP_UPDATER"))
     }
 }

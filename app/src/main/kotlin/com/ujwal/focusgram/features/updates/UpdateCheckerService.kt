@@ -52,10 +52,10 @@ class UpdateCheckerService(
 
         fun getMockUpdateInfo(): UpdateInfo {
             return UpdateInfo(
-                latestVersion = "3.1.0",
+                latestVersion = "3.1.1",
                 releaseUrl = "https://github.com/Ujwal223/FocusGram/releases",
                 downloadUrl = "https://github.com/Ujwal223/FocusGram/releases/latest",
-                whatsNew = "FocusGram v3.1.0 (Simulation Test)\n• Verified update notification & dialog rendering\n• Liquid glass components styling\n• Client-side reels deduplication and rewatch count",
+                whatsNew = "FocusGram v3.1.1 (Simulation Test)\n• Verified update notification & dialog rendering\n• Liquid glass components styling\n• Client-side reels deduplication and rewatch count",
                 isUpdateAvailable = true
             )
         }
@@ -69,6 +69,9 @@ class UpdateCheckerService(
      */
     suspend fun checkForUpdates(ignoreDismissed: Boolean = false): UpdateCheckResult =
         withContext(Dispatchers.IO) {
+            if (!com.ujwal.focusgram.BuildConfig.ENABLE_IN_APP_UPDATER) {
+                return@withContext UpdateCheckResult.UpToDate
+            }
             try {
                 val url = URL(GITHUB_LATEST_RELEASE_URL)
                 val connection = (url.openConnection() as HttpURLConnection).apply {
@@ -110,11 +113,14 @@ class UpdateCheckerService(
 
                 var downloadUrl: String? = null
                 val assets = json.optJSONArray("assets")
+                val preferFdroidApk = !com.ujwal.focusgram.BuildConfig.INCLUDE_ORIGINAL_ICONS
                 if (assets != null) {
                     for (i in 0 until assets.length()) {
                         val asset = assets.optJSONObject(i) ?: continue
                         val name = asset.optString("name", "")
                         if (name.endsWith(".apk", ignoreCase = true)) {
+                            val isFdroidAsset = name.contains("-fdroid-", ignoreCase = true)
+                            if (isFdroidAsset != preferFdroidApk) continue
                             val assetUrl = asset.optString("browser_download_url", "")
                             if (assetUrl.isNotEmpty()) {
                                 if (name.contains("universal", ignoreCase = true) || downloadUrl == null) {
@@ -151,9 +157,9 @@ class UpdateCheckerService(
     private fun getCurrentVersionName(): String {
         return try {
             val pInfo = context.packageManager.getPackageInfo(context.packageName, 0)
-            pInfo.versionName ?: "3.1.0"
+            pInfo.versionName ?: "3.1.1"
         } catch (_: Exception) {
-            "3.1.0"
+            "3.1.1"
         }
     }
 }

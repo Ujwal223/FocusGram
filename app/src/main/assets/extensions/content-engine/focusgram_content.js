@@ -585,6 +585,39 @@
         return false;
     }
 
+    function isUnauthenticatedLandingSplash() {
+        try {
+            const path = (window.location.pathname || '').toLowerCase();
+            if (path !== '/' && path !== '') return false;
+            if (document.getElementById('loginForm') ||
+                document.querySelector('form[action*="login"], form[action*="signup"], form input[type="password"], input[name="password"]')) {
+                return false;
+            }
+            // Authenticated mobile/desktop web always renders a primary nav icon or feed article.
+            if (document.querySelector('svg[aria-label="Home"], svg[aria-label="Direct"], svg[aria-label="Messages"], svg[aria-label="Search"], svg[aria-label="New post"], a[href*="/direct/inbox"], article')) {
+                return false;
+            }
+            if (document.querySelector('a[href*="/accounts/login"], a[href*="/accounts/emailsignup"], a[href*="/accounts/signup"]')) {
+                return true;
+            }
+            const bodyText = (document.body?.innerText || '').trim();
+            if (!bodyText) return false;
+            const hasMetaFooter = /from\s+meta/i.test(bodyText);
+            const hasLoginPrompt = /\b(log\s*in|sign\s*up|create\s+new\s+account|open\s+(?:the\s+)?app|use\s+the\s+instagram\s+app)\b/i.test(bodyText);
+            return hasMetaFooter || hasLoginPrompt;
+        } catch (_) {}
+        return false;
+    }
+
+    function redirectSplashToLoginIfNeeded() {
+        if (window.__fgRedirectedSplashToLogin) return false;
+        if (!isUnauthenticatedLandingSplash()) return false;
+        window.__fgRedirectedSplashToLogin = true;
+        postToNative({ action: 'authStateChanged', isAuthenticated: false, isAuthPage: true, url: window.location.href });
+        window.location.replace('https://www.instagram.com/accounts/login/?mtn');
+        return true;
+    }
+
     // Absolute black-box boundary: if on any auth/login page,
     // do NOT touch the DOM, do NOT inject styles, do NOT install interceptors.
     if (isAuthPage()) {
@@ -597,17 +630,39 @@
             }
         }, 1000);
         return;
+    } else if (isUnauthenticatedLandingSplash()) {
+        postToNative({ action: 'authStateChanged', isAuthenticated: false, isAuthPage: true, url: window.location.href });
+        redirectSplashToLoginIfNeeded();
+        return;
     } else {
         postToNative({ action: 'authStateChanged', isAuthenticated: true, isAuthPage: false, url: window.location.href });
     }
 
-    // Re-verify login form presence when DOM content finishes loading on root path
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', () => {
+    // Re-verify login form or unauthenticated splash when DOM finishes hydrating on root path
+    const scheduleRootAuthRecheck = () => {
+        if (isAuthPage()) {
+            postToNative({ action: 'authStateChanged', isAuthenticated: false, isAuthPage: true, url: window.location.href });
+            return;
+        }
+        if (redirectSplashToLoginIfNeeded()) return;
+        setTimeout(() => {
             if (isAuthPage()) {
                 postToNative({ action: 'authStateChanged', isAuthenticated: false, isAuthPage: true, url: window.location.href });
+                return;
             }
-        }, { once: true });
+            redirectSplashToLoginIfNeeded();
+        }, 700);
+        setTimeout(() => {
+            if (!isAuthPage()) {
+                redirectSplashToLoginIfNeeded();
+            }
+        }, 1800);
+    };
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', scheduleRootAuthRecheck, { once: true });
+    } else {
+        scheduleRootAuthRecheck();
     }
 
     console.log('[FocusGram] In-page controller initialized.');
@@ -693,6 +748,8 @@
 
             // HTML5 video autoplay interception
             const allowedVideos = new WeakSet();
+            let lastTrustedDmTapMs = 0;
+
             function isReelVideo() {
                 try {
                     const path = (window.location.pathname || '').toLowerCase();
@@ -702,12 +759,39 @@
                 }
             }
 
-            function shouldBlockAutoplay() {
+            function isDirectThreadPath() {
+                try {
+                    const path = (window.location.pathname || '').toLowerCase();
+                    return path.startsWith('/direct/t/') || path.startsWith('/direct/threads/');
+                } catch (_) {
+                    return false;
+                }
+            }
+
+            function isUserOpenedMediaPlayer(videoEl) {
+                if (!videoEl) return false;
+                try {
+                    if (videoEl.closest && videoEl.closest('[role="dialog"], [aria-modal="true"]')) {
+                        return true;
+                    }
+                    // Reels/videos tapped in private DM threads often mount asynchronously
+                    // inside a full-screen player or inline thread player without changing URL.
+                    if (isDirectThreadPath() && (Date.now() - lastTrustedDmTapMs) < 8000) {
+                        return true;
+                    }
+                } catch (_) {}
+                return false;
+            }
+
+            function shouldBlockAutoplay(videoEl) {
                 if (isReelVideo()) return false;
                 // If "Block Reels & Short Videos" is active, always block home feed autoplay
                 const isHome = (window.location.pathname === '/' || window.location.pathname === '' || document.documentElement.hasAttribute('data-fg-feed'));
                 if (isHome && currentSettings.noReels) {
                     return true;
+                }
+                if (isUserOpenedMediaPlayer(videoEl)) {
+                    return false;
                 }
                 if (window.__fgFilterConfig && typeof window.__fgFilterConfig.blockAutoplay === 'boolean') {
                     return window.__fgFilterConfig.blockAutoplay;
@@ -725,7 +809,7 @@
                             this.pause();
                             return Promise.resolve();
                         }
-                        if (!shouldBlockAutoplay() || allowedVideos.has(this)) {
+                        if (!shouldBlockAutoplay(this) || allowedVideos.has(this)) {
                             return origPlay.apply(this, arguments);
                         }
                         this.removeAttribute('autoplay');
@@ -740,7 +824,10 @@
                 ['click', 'pointerup'].forEach(function(eventType) {
                     document.addEventListener(eventType, function(e) {
                         if (!e.isTrusted) return;
-                        if (e.target.closest('button[aria-label="Like"], button[aria-label="Comment"], button[aria-label="Share"], a[role="link"]:not(:has(video))')) return;
+                        if (isDirectThreadPath()) {
+                            lastTrustedDmTapMs = Date.now();
+                        }
+                        if (!isDirectThreadPath() && e.target.closest('button[aria-label="Like"], button[aria-label="Comment"], button[aria-label="Share"], a[role="link"]:not(:has(video))')) return;
                         // If "Block Reels & Short Videos" is active, do not allow manual tap-to-play on home feed
                         const isHome = (window.location.pathname === '/' || window.location.pathname === '' || document.documentElement.hasAttribute('data-fg-feed'));
                         if (isHome && currentSettings.noReels) {

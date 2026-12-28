@@ -17,8 +17,4 @@
     <color name="ic_launcher_bg_golden">#141519</color>
     <color name="ic_launcher_bg_metal">#313744</color>
     <color name="ic_launcher_bg_scribble">#1F2227</color>
-    <color name="ic_launcher_bg_polaroid">#121212</color>
-    <color name="ic_launcher_bg_viewfinder">#1A1410</color>
-    <color name="ic_launcher_bg_minimalist">#000000</color>
-    <color name="ic_launcher_bg_vibrant">#000000</color>
 </resources>

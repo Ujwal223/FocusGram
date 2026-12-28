@@ -108,19 +108,19 @@ jobs:
           fi
 
       - name: Build release APKs (with ABI splits)
-        run: ./gradlew :app:assembleRelease --no-daemon
+        run: ./gradlew :app:assembleStandardRelease --no-daemon
 
       - name: Display Generated APKs
         shell: bash
         run: |
           echo "=== Built Release APKs ==="
-          ls -lh app/build/outputs/apk/release/*.apk
+          ls -lh app/build/outputs/apk/standard/release/*.apk
 
       - name: Upload APK artifacts
         uses: actions/upload-artifact@v4
         with:
           name: focusgram-apk-${{ steps.meta.outputs.tag }}
-          path: app/build/outputs/apk/release/*.apk
+          path: app/build/outputs/apk/standard/release/*.apk
           if-no-files-found: error
 
       - name: Create Git tag (workflow_dispatch only)
@@ -145,7 +145,7 @@ jobs:
           tag_name: ${{ steps.meta.outputs.tag }}
           name: FocusGram ${{ steps.meta.outputs.tag }}
           body_path: release_notes.md
-          files: app/build/outputs/apk/release/*.apk
+          files: app/build/outputs/apk/standard/release/*.apk
           draft: false
           prerelease: false
         env:

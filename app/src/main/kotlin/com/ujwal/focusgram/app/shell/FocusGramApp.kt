@@ -138,7 +138,7 @@ import com.ujwal.focusgram.pages.session_exhausted.SessionExhaustedScreen
 import com.ujwal.focusgram.core.utils.TimeFormatters
 import com.ujwal.focusgram.features.webview.GeckoViewContainer
 import com.ujwal.focusgram.pages.screen_time.ScreenTimeScreen
-import com.ujwal.focusgram.pages.rewarded_ad.AdsterraAdScreen
+import com.ujwal.focusgram.pages.rewarded_ad.RewardedAdHost
 import com.ujwal.focusgram.pages.breath_gate.BreathGateScreen
 import com.ujwal.focusgram.pages.cooldown_gate.CooldownGateScreen
 import com.ujwal.focusgram.pages.effort_friction_gate.EffortFrictionGate
@@ -260,22 +260,32 @@ fun FocusGramApp() {
 
     LaunchedEffect(Unit) {
         sessionManager.attachActivity(context.findActivity())
-        val currentVersionCode = com.ujwal.focusgram.BuildConfig.VERSION_CODE
-        if (settings.lastKnownVersionCode != currentVersionCode) {
-            settingsRepository.setLastKnownVersionCode(currentVersionCode)
-        }
-        if (!settings.disableAutoUpdateCheck) {
-            when (val res = updateCheckerService.checkForUpdates(ignoreDismissed = false)) {
-                is UpdateCheckResult.Available -> {
-                    activeUpdateInfo = res.updateInfo
-                }
-                else -> {}
+        if (!settings.isFirstRun) {
+            val currentVersionCode = com.ujwal.focusgram.BuildConfig.VERSION_CODE
+            if (settings.lastKnownVersionCode != currentVersionCode) {
+                settingsRepository.setLastKnownVersionCode(currentVersionCode)
             }
         }
-        val notice = remoteNoticeService.fetchNotice()
-        if (notice != null && remoteNoticeService.shouldShow(notice)) {
-            activeRemoteNotice = notice
+        if (!settings.disableAutoUpdateCheck) {
+            if (com.ujwal.focusgram.BuildConfig.ENABLE_IN_APP_UPDATER) {
+                when (val res = updateCheckerService.checkForUpdates(ignoreDismissed = false)) {
+                    is UpdateCheckResult.Available -> {
+                        activeUpdateInfo = res.updateInfo
+                    }
+                    else -> {}
+                }
+            }
+            val notice = remoteNoticeService.fetchNotice()
+            if (notice != null && remoteNoticeService.shouldShow(notice)) {
+                activeRemoteNotice = notice
+            }
         }
+    }
+
+    LaunchedEffect(settings.dmNotificationsEnabled) {
+        com.ujwal.focusgram.feature.notifications.DmNotificationManager
+            .getInstance(context)
+            .setDmNotificationsEnabledSync(settings.dmNotificationsEnabled)
     }
 
     val threadToUsernameMap = remember { androidx.compose.runtime.mutableStateMapOf<String, Set<String>>() }
@@ -1194,19 +1204,31 @@ fun FocusGramApp() {
     }
 
     var previousReloadSettings by remember { mutableStateOf<FocusSettings?>(null) }
-    LaunchedEffect(settings) {
-        sessionManager.updateSettings(settings)
-        extensionManager.setRevealMode(settings.unblurMode)
-        extensionManager.setContentBlockerEnabled(settings.noAds)
+    val effectiveSettings = remember(settings) {
+        if (com.ujwal.focusgram.BuildConfig.ENABLE_REWARDED_ADS) {
+            settings
+        } else {
+            settings.copy(
+                videoDownloadEnabled = false,
+                ghostModeEnabled = false,
+                followTrackerEnabled = false,
+                adRewardsEnabled = false
+            )
+        }
+    }
+    LaunchedEffect(effectiveSettings) {
+        sessionManager.updateSettings(effectiveSettings)
+        extensionManager.setRevealMode(effectiveSettings.unblurMode)
+        extensionManager.setContentBlockerEnabled(effectiveSettings.noAds)
 
         val prev = previousReloadSettings
         if (prev != null) {
-            val needsReload = prev.noAds != settings.noAds
+            val needsReload = prev.noAds != effectiveSettings.noAds
             if (needsReload) {
                 sessionManager.session.reload()
             }
         }
-        previousReloadSettings = settings
+        previousReloadSettings = effectiveSettings
     }
 
     LaunchedEffect(settings.portraitOnly, activity) {
@@ -1369,6 +1391,7 @@ fun FocusGramApp() {
             onDismiss = {
                 scope.launch {
                     settingsRepository.setFirstRunCompleted()
+                    settingsRepository.setLastKnownVersionCode(com.ujwal.focusgram.BuildConfig.VERSION_CODE)
                     settingsRepository.setMigrationCompleted(true)
                     settingsRepository.setHasSeenGestureGuide(false)
                     com.ujwal.focusgram.core.datastore.LegacyUpdateDetector.purgeLegacyFiles(context)
@@ -1390,6 +1413,7 @@ fun FocusGramApp() {
             onComplete = {
                 scope.launch {
                     settingsRepository.setFirstRunCompleted()
+                    settingsRepository.setLastKnownVersionCode(com.ujwal.focusgram.BuildConfig.VERSION_CODE)
                     settingsRepository.setHasSeenGestureGuide(false)
                     hasPassedBreathGate = !settings.showBreathGate || settings.breathGateSeconds <= 0
                     hasPassedEffortFriction = true
@@ -1652,7 +1676,7 @@ fun FocusGramApp() {
             }
 
             FollowTrackerBar(
-                visible = settings.followTrackerEnabled && parsedFollowRoute != null &&
+                visible = effectiveSettings.followTrackerEnabled && parsedFollowRoute != null &&
                     !isKeyboardOrInputActive && !isChatLockActive &&
                     guideStep == com.ujwal.focusgram.feature.guide.GestureGuideStep.IDLE &&
                     destination == AppDestination.MAIN_WEBVIEW,
@@ -1847,13 +1871,25 @@ fun FocusGramApp() {
                                     destination = AppDestination.MAIN_WEBVIEW
                                 },
                                 onNavigateReelsHistory = { destination = AppDestination.REELS_HISTORY },
-                                onNavigateFollowInsights = { destination = AppDestination.FOLLOW_INSIGHTS },
+                                onNavigateFollowInsights = {
+                                    if (com.ujwal.focusgram.BuildConfig.ENABLE_REWARDED_ADS) {
+                                        destination = AppDestination.FOLLOW_INSIGHTS
+                                    }
+                                },
                                 onNavigateScreenTime = { destination = AppDestination.SCREEN_TIME },
                                 onNavigateAppLock = { destination = AppDestination.APP_LOCK_SETTINGS },
-                                onWatchAd = { destination = AppDestination.ADSTERRA_REWARDED },
+                                onWatchAd = {
+                                    if (com.ujwal.focusgram.BuildConfig.ENABLE_REWARDED_ADS) {
+                                        destination = AppDestination.ADSTERRA_REWARDED
+                                    }
+                                },
                                 onWatchAdWithReward = { action ->
-                                    adRewardAction = action
-                                    destination = AppDestination.ADSTERRA_REWARDED
+                                    if (com.ujwal.focusgram.BuildConfig.ENABLE_REWARDED_ADS && settings.adRewardsEnabled) {
+                                        adRewardAction = action
+                                        destination = AppDestination.ADSTERRA_REWARDED
+                                    } else {
+                                        scope.launch { action() }
+                                    }
                                 },
                                 onNavigateUrl = { url ->
                                     destination = AppDestination.MAIN_WEBVIEW
@@ -1920,8 +1956,12 @@ fun FocusGramApp() {
                                     }
                                 },
                                 onWatchAdWithReward = { action ->
-                                    adRewardAction = action
-                                    destination = AppDestination.ADSTERRA_REWARDED
+                                    if (com.ujwal.focusgram.BuildConfig.ENABLE_REWARDED_ADS && settings.adRewardsEnabled) {
+                                        adRewardAction = action
+                                        destination = AppDestination.ADSTERRA_REWARDED
+                                    } else {
+                                        scope.launch { action() }
+                                    }
                                 }
                             )
                         }
@@ -2019,8 +2059,10 @@ fun FocusGramApp() {
                                 repository = settingsRepository,
                                 onBack = { destination = AppDestination.SETTINGS },
                                 onSimulateUpdate = {
-                                    activeUpdateInfo = UpdateCheckerService.getMockUpdateInfo()
-                                    destination = AppDestination.MAIN_WEBVIEW
+                                    if (com.ujwal.focusgram.BuildConfig.ENABLE_IN_APP_UPDATER) {
+                                        activeUpdateInfo = UpdateCheckerService.getMockUpdateInfo()
+                                        destination = AppDestination.MAIN_WEBVIEW
+                                    }
                                 },
                                 onSimulateNotice = {
                                     activeRemoteNotice = RemoteNoticeService.getMockNotice()
@@ -2070,10 +2112,10 @@ fun FocusGramApp() {
                         }
 
                         AppDestination.ADSTERRA_REWARDED -> {
-                            if (!settings.adRewardsEnabled) {
+                            if (!com.ujwal.focusgram.BuildConfig.ENABLE_REWARDED_ADS || !settings.adRewardsEnabled) {
                                 destination = if (isDailyLimitExhausted || isSessionExhausted) AppDestination.MAIN_WEBVIEW else AppDestination.SETTINGS
                             } else {
-                                AdsterraAdScreen(
+                                RewardedAdHost(
                                     sessionType = when {
                                         adRewardAction != null -> "setting_toggle"
                                         isDailyLimitExhausted || isSessionExhausted -> "session_extend"
@@ -2149,14 +2191,15 @@ fun FocusGramApp() {
                             isBiometricAllowed = settings.biometricEnabled
                         )
                     } else if (isDailyLimitExhausted && destination != AppDestination.ADSTERRA_REWARDED) {
+                        val dailyAdsAvailable = com.ujwal.focusgram.BuildConfig.ENABLE_REWARDED_ADS && settings.adRewardsEnabled
                         DailyLimitGateScreen(
                             dailyLimitMinutes = settings.dailyLimitMinutes,
                             todayMinutesUsed = (todayDailySeconds + 59) / 60,
                             extensionsRemaining = dailyExtensionsRemaining,
-                            adRewardsEnabled = settings.adRewardsEnabled,
+                            adRewardsEnabled = dailyAdsAvailable,
                             onExit = { activity?.finish() },
                             onWatchAdToExtend = {
-                                if (settings.adRewardsEnabled && dailyExtensionsRemaining > 0) {
+                                if (dailyAdsAvailable && dailyExtensionsRemaining > 0) {
                                     destination = AppDestination.ADSTERRA_REWARDED
                                 }
                             },
@@ -2166,10 +2209,11 @@ fun FocusGramApp() {
                         )
                     } else if (isSessionExhausted && destination != AppDestination.ADSTERRA_REWARDED) {
                         val elapsedMins = max(sessionDurationMinutes, (totalElapsedSeconds + 59) / 60)
+                        val sessionAdsAvailable = com.ujwal.focusgram.BuildConfig.ENABLE_REWARDED_ADS && settings.adRewardsEnabled
                         SessionExhaustedScreen(
                             elapsedMinutes = elapsedMins,
                             extensionsRemaining = sessionExtensionsRemaining,
-                            adRewardsEnabled = settings.adRewardsEnabled,
+                            adRewardsEnabled = sessionAdsAvailable,
                             onExit = {
                                 isSessionExhausted = false
                                 hasPassedSessionPicker = false
@@ -2182,7 +2226,7 @@ fun FocusGramApp() {
                                 activity?.finish()
                             },
                             onWatchAdToExtend = {
-                                if (settings.adRewardsEnabled && sessionExtensionsRemaining > 0) {
+                                if (sessionAdsAvailable && sessionExtensionsRemaining > 0) {
                                     destination = AppDestination.ADSTERRA_REWARDED
                                 }
                             },

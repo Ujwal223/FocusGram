@@ -1,3 +1,14 @@
+## FocusGram 3.1.1
+
+### Bug fixes
+
+- Fixed Reels sent in private DM chats showing a black screen when Block Video Autoplay is enabled ([#31](https://github.com/Ujwal223/FocusGram/issues/31)).
+- Fixed `ForegroundServiceDidNotStartInTimeException` crash when opening Instagram links into the app while DM notifications are off.
+- Fixed onboarding screen being skipped on fresh installs.
+- Fixed unauthenticated start page getting stuck on the `"English / from Meta"` splash without login controls.
+- few more bugfixes.
+---
+
 ## FocusGram 3.1.0
 
 ### What's new

@@ -26,7 +26,7 @@ import com.ujwal.focusgram.R
 object AppIconManager {
     private const val TAG = "AppIconManager"
 
-    enum class IconOption(
+    data class IconOption(
         val id: String,
         val aliasSuffix: String,
         val displayName: String,
@@ -34,114 +34,96 @@ object AppIconManager {
         val category: String,
         @DrawableRes val iconRes: Int
     ) {
-        DEFAULT(
-            id = "default",
-            aliasSuffix = "MainActivityDefault",
-            displayName = "FocusGram Classic",
-            subtitle = "Signature focus gradient on dark",
-            category = "Core",
-            iconRes = R.mipmap.ic_launcher
-        ),
-        PITCH_BLACK(
-            id = "pitch_black",
-            aliasSuffix = "MainActivityPitchBlack",
-            displayName = "Pitch Black",
-            subtitle = "True OLED stealth black aesthetic",
-            category = "Core",
-            iconRes = R.mipmap.ic_launcher_pitch_black
-        ),
-        ALL_WHITE(
-            id = "all_white",
-            aliasSuffix = "MainActivityAllWhite",
-            displayName = "All White",
-            subtitle = "Minimalist bright white with clean camera",
-            category = "Core",
-            iconRes = R.mipmap.ic_launcher_all_white
-        ),
-
-        REDESIGN(
-            id = "redesign",
-            aliasSuffix = "MainActivityRedesign",
-            displayName = "Modern Insta",
-            subtitle = "Official modern brand redesign",
-            category = "Redesigns",
-            iconRes = R.mipmap.ic_launcher_redesign
-        ),
-        ABSTRACT(
-            id = "abstract",
-            aliasSuffix = "MainActivityAbstract",
-            displayName = "Abstract Art",
-            subtitle = "Geometric gradient art redesign",
-            category = "Redesigns",
-            iconRes = R.mipmap.ic_launcher_abstract
-        ),
-        FOREST(
-            id = "forest",
-            aliasSuffix = "MainActivityForest",
-            displayName = "Forest Nature",
-            subtitle = "Earthy organic botanical tones",
-            category = "Redesigns",
-            iconRes = R.mipmap.ic_launcher_forest
-        ),
-        GOLDEN(
-            id = "golden",
-            aliasSuffix = "MainActivityGolden",
-            displayName = "Golden Luxury",
-            subtitle = "Deep gold emblem on obsidian",
-            category = "Redesigns",
-            iconRes = R.mipmap.ic_launcher_golden
-        ),
-        METAL(
-            id = "metal",
-            aliasSuffix = "MainActivityMetal",
-            displayName = "Titanium Metal",
-            subtitle = "Brushed industrial steel & chrome",
-            category = "Redesigns",
-            iconRes = R.mipmap.ic_launcher_metal
-        ),
-        SCRIBBLE(
-            id = "scribble",
-            aliasSuffix = "MainActivityScribble",
-            displayName = "Scribble Sketch",
-            subtitle = "Handcrafted playful illustration",
-            category = "Redesigns",
-            iconRes = R.mipmap.ic_launcher_scribble
-        ),
-
-        POLAROID(
-            id = "polaroid",
-            aliasSuffix = "MainActivityPolaroid",
-            displayName = "Polaroid Camera",
-            subtitle = "Iconic 2010 debut with rainbow stripe",
-            category = "Originals",
-            iconRes = R.mipmap.ic_launcher_polaroid
-        ),
-        VIEWFINDER(
-            id = "viewfinder",
-            aliasSuffix = "MainActivityViewfinder",
-            displayName = "Viewfinder",
-            subtitle = "2011 classic retro leather camera",
-            category = "Originals",
-            iconRes = R.mipmap.ic_launcher_viewfinder
-        ),
-        MINIMALIST(
-            id = "minimalist",
-            aliasSuffix = "MainActivityMinimalist",
-            displayName = "Minimalist Colors",
-            subtitle = "2016 breakthrough flat sunset gradient",
-            category = "Originals",
-            iconRes = R.mipmap.ic_launcher_minimalist
-        ),
-        VIBRANT(
-            id = "vibrant",
-            aliasSuffix = "MainActivityVibrant",
-            displayName = "Vibrant Gradient",
-            subtitle = "2022 radiant illuminated brand design",
-            category = "Originals",
-            iconRes = R.mipmap.ic_launcher_vibrant
-        );
-
         companion object {
+            val DEFAULT = IconOption(
+                id = "default",
+                aliasSuffix = "MainActivityDefault",
+                displayName = "FocusGram Classic",
+                subtitle = "Signature focus gradient on dark",
+                category = "Core",
+                iconRes = R.mipmap.ic_launcher
+            )
+            val PITCH_BLACK = IconOption(
+                id = "pitch_black",
+                aliasSuffix = "MainActivityPitchBlack",
+                displayName = "Pitch Black",
+                subtitle = "True OLED stealth black aesthetic",
+                category = "Core",
+                iconRes = R.mipmap.ic_launcher_pitch_black
+            )
+            val ALL_WHITE = IconOption(
+                id = "all_white",
+                aliasSuffix = "MainActivityAllWhite",
+                displayName = "All White",
+                subtitle = "Minimalist bright white with clean camera",
+                category = "Core",
+                iconRes = R.mipmap.ic_launcher_all_white
+            )
+            val REDESIGN = IconOption(
+                id = "redesign",
+                aliasSuffix = "MainActivityRedesign",
+                displayName = "Modern Insta",
+                subtitle = "Official modern brand redesign",
+                category = "Redesigns",
+                iconRes = R.mipmap.ic_launcher_redesign
+            )
+            val ABSTRACT = IconOption(
+                id = "abstract",
+                aliasSuffix = "MainActivityAbstract",
+                displayName = "Abstract Art",
+                subtitle = "Geometric gradient art redesign",
+                category = "Redesigns",
+                iconRes = R.mipmap.ic_launcher_abstract
+            )
+            val FOREST = IconOption(
+                id = "forest",
+                aliasSuffix = "MainActivityForest",
+                displayName = "Forest Nature",
+                subtitle = "Earthy organic botanical tones",
+                category = "Redesigns",
+                iconRes = R.mipmap.ic_launcher_forest
+            )
+            val GOLDEN = IconOption(
+                id = "golden",
+                aliasSuffix = "MainActivityGolden",
+                displayName = "Golden Luxury",
+                subtitle = "Deep gold emblem on obsidian",
+                category = "Redesigns",
+                iconRes = R.mipmap.ic_launcher_golden
+            )
+            val METAL = IconOption(
+                id = "metal",
+                aliasSuffix = "MainActivityMetal",
+                displayName = "Titanium Metal",
+                subtitle = "Brushed industrial steel & chrome",
+                category = "Redesigns",
+                iconRes = R.mipmap.ic_launcher_metal
+            )
+            val SCRIBBLE = IconOption(
+                id = "scribble",
+                aliasSuffix = "MainActivityScribble",
+                displayName = "Scribble Sketch",
+                subtitle = "Handcrafted playful illustration",
+                category = "Redesigns",
+                iconRes = R.mipmap.ic_launcher_scribble
+            )
+
+            private val baseOptions = listOf(
+                DEFAULT,
+                PITCH_BLACK,
+                ALL_WHITE,
+                REDESIGN,
+                ABSTRACT,
+                FOREST,
+                GOLDEN,
+                METAL,
+                SCRIBBLE
+            )
+
+            fun values(): Array<IconOption> {
+                return (baseOptions + FlavorIconCatalog.originalOptions).toTypedArray()
+            }
+
             fun fromId(id: String): IconOption {
                 return values().firstOrNull { it.id.equals(id, ignoreCase = true) } ?: DEFAULT
             }
