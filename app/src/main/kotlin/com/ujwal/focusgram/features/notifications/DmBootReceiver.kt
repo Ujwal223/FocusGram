@@ -5,13 +5,15 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import com.ujwal.focusgram.core.datastore.SettingsRepository
+import com.ujwal.focusgram.core.utils.AppIconManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 /**
  * Restarts [DmNotificationService] on device boot or package upgrade
- * if the user has opted into Instant Direct Message Notifications.
+ * if the user has opted into Instant Direct Message Notifications, and
+ * repairs the launcher icon alias if an update removed the active alias.
  */
 class DmBootReceiver : BroadcastReceiver() {
 
@@ -28,6 +30,9 @@ class DmBootReceiver : BroadcastReceiver() {
             try {
                 val repository = SettingsRepository(context)
                 val settings = repository.getSettingsSync()
+                if (AppIconManager.ensureValidLauncherIcon(context, settings.appIcon)) {
+                    repository.setAppIcon(AppIconManager.IconOption.DEFAULT.id)
+                }
                 DmNotificationManager.getInstance(context)
                     .setDmNotificationsEnabledSync(settings.dmNotificationsEnabled)
                 if (settings.dmNotificationsEnabled) {

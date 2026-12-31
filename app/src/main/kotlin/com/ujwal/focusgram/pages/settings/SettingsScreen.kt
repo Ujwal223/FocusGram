@@ -944,7 +944,11 @@ private fun MainSettingsContent(
             IOSGroupedCard {
                 IOSSettingsRow(
                     title = "Extras",
-                    subtitle = "Launch page, custom bio fonts, grayscale, app icons & media downloader",
+                    subtitle = if (com.ujwal.focusgram.BuildConfig.ENABLE_REWARDED_ADS && settings.adRewardsEnabled) {
+                        "Launch page, custom bio fonts, grayscale, app icons & media downloader"
+                    } else {
+                        "Launch page, custom bio fonts, grayscale & app icons"
+                    },
                     icon = Icons.Default.Star,
                     iconBgColor = IOSBlue,
                     onClick = { onNavigateSubpage(SettingsSubpage.EXTRAS) },
@@ -976,11 +980,12 @@ private fun MainSettingsContent(
                     iconBgColor = IOSBlue,
                     onClick = { onNavigateSubpage(SettingsSubpage.CHAT_SECURITY) }
                 )
-                val ghostAvailable = com.ujwal.focusgram.BuildConfig.ENABLE_REWARDED_ADS
+                val ghostAvailable = com.ujwal.focusgram.BuildConfig.ENABLE_REWARDED_ADS && settings.adRewardsEnabled
                 IOSSettingsRow(
                     title = "Ghost Mode (Stealth)",
                     subtitle = when {
-                        !ghostAvailable -> "Not available in F-Droid flavour"
+                        !com.ujwal.focusgram.BuildConfig.ENABLE_REWARDED_ADS -> "Not available in F-Droid flavour"
+                        !settings.adRewardsEnabled -> "Feature Unavailable: Something is turned off in developer setting."
                         settings.ghostModeEnabled -> "Active · Hiding story seen & read receipts"
                         else -> "Off · Browse with privacy and stealth"
                     },
@@ -1019,13 +1024,13 @@ private fun MainSettingsContent(
                     onClick = onNavigateReelsHistory,
                     showDivider = true
                 )
-                val followInsightsAvailable = com.ujwal.focusgram.BuildConfig.ENABLE_REWARDED_ADS
+                val followInsightsAvailable = com.ujwal.focusgram.BuildConfig.ENABLE_REWARDED_ADS && settings.adRewardsEnabled
                 IOSSettingsRow(
                     title = "Follow Insights",
-                    subtitle = if (followInsightsAvailable) {
-                        "Track follower & following changes locally on-device"
-                    } else {
-                        "Not available in F-Droid flavour"
+                    subtitle = when {
+                        followInsightsAvailable -> "Track follower & following changes locally on-device"
+                        !com.ujwal.focusgram.BuildConfig.ENABLE_REWARDED_ADS -> "Not available in F-Droid flavour"
+                        else -> "Feature Unavailable: Something is turned off in developer setting."
                     },
                     icon = Icons.Default.Group,
                     iconBgColor = IOSPurple,
@@ -1661,13 +1666,13 @@ private fun GhostModeSubpage(
         item {
             IOSSectionTitle(title = "GHOST MODE (STEALTH)")
             IOSGroupedCard {
-                val ghostAvailable = com.ujwal.focusgram.BuildConfig.ENABLE_REWARDED_ADS
+                val ghostAvailable = com.ujwal.focusgram.BuildConfig.ENABLE_REWARDED_ADS && settings.adRewardsEnabled
                 IOSSettingsRow(
                     title = "Ghost Mode",
-                    subtitle = if (ghostAvailable) {
-                        "Browse Instagram without leaving footprints or read receipts"
-                    } else {
-                        "Not available in F-Droid flavour"
+                    subtitle = when {
+                        ghostAvailable -> "Browse Instagram without leaving footprints or read receipts"
+                        !com.ujwal.focusgram.BuildConfig.ENABLE_REWARDED_ADS -> "Not available in F-Droid flavour"
+                        else -> "Feature Unavailable: Something is turned off in developer setting."
                     },
                     icon = Icons.Default.VisibilityOff,
                     iconBgColor = IOSPurple,
@@ -1863,13 +1868,13 @@ private fun ExtrasSubpage(
                     showDivider = true
                 )
 
-                val mediaDownloaderAvailable = com.ujwal.focusgram.BuildConfig.ENABLE_REWARDED_ADS
+                val mediaDownloaderAvailable = com.ujwal.focusgram.BuildConfig.ENABLE_REWARDED_ADS && settings.adRewardsEnabled
                 IOSSettingsRow(
                     title = "Media Downloader",
-                    subtitle = if (mediaDownloaderAvailable) {
-                        "Download media from Feed, Reels, and Profiles"
-                    } else {
-                        "Not available in F-Droid flavour"
+                    subtitle = when {
+                        mediaDownloaderAvailable -> "Download media from Feed, Reels, and Profiles"
+                        !com.ujwal.focusgram.BuildConfig.ENABLE_REWARDED_ADS -> "Not available in F-Droid flavour"
+                        else -> "Feature Unavailable: Something is turned off in developer setting."
                     },
                     icon = Icons.Default.Star,
                     iconBgColor = IOSOrange,
@@ -2240,7 +2245,11 @@ private fun ChooseAppIconSubpage(
         item {
             Spacer(modifier = Modifier.height(12.dp))
             Text(
-                text = "Core, Original, and Redesign icons replace the application icon system-wide across Home Screen, App Drawer, and Recents.",
+                text = if (com.ujwal.focusgram.BuildConfig.INCLUDE_ORIGINAL_ICONS) {
+                    "Core, Original, and Redesign icons replace the application icon system-wide across Home Screen, App Drawer, and Recents."
+                } else {
+                    "Core and Redesign icons replace the application icon system-wide across Home Screen, App Drawer, and Recents."
+                },
                 color = Color(0xFF8E8E93),
                 fontSize = 12.sp,
                 lineHeight = 16.sp,

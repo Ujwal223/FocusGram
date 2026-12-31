@@ -2,17 +2,17 @@
 
 <p><b>The Problem:</b> Instagram is designed to hook your attention with endless recommendation feeds, intrusive ads, and autoplay reels. Most people just want to connect with friends, check stories, and share moments without falling into mindless scrolling loops.</p>
 
-<p><b>The Solution:</b> FocusGram loads the mobile web version of Instagram inside a hardened Mozilla GeckoView engine with embedded Content Engine. Ads and sponsored posts are blocked, feeds and reels can be restricted or blurred, and strict screen time limits keep you focused. All core focus and privacy features are 100% free and run locally on your device with zero telemetry or analytics from FocusGram.</p>
+<p><b>The Solution:</b> FocusGram loads the mobile web version of Instagram inside a hardened Mozilla GeckoView engine with an embedded Content Engine. Ads and sponsored posts are blocked, feeds and reels can be restricted or blurred, and intentional session and daily time limits keep you focused, with zero telemetry, analytics, or ads from FocusGram.</p>
 
-<p><b>Key Features (All Core Features Free):</b></p>
+<p><b>Key Features:</b></p>
 <ul>
-  <li><b>Built-in Ad Blocker:</b> FocusGram Content Engine eliminates sponsored posts, promotional banners, and feed advertisements (enabled by default; re-enabling after turning it off is ad-gated).</li>
-  <li><b>Focus Guardrails & Reel Limits:</b> Set timed Reel sessions (1 to 30 minutes) or block Reels entirely, with Breath Gate, Effort Friction, Cooldowns, and Daily Limits.</li>
-  <li><b>Feed & Explore Control:</b> Blur recommendation grids, hide story and notes trays, or toggle minimal viewing modes.</li>
+  <li><b>Built-in Ad Blocker:</b> FocusGram Content Engine eliminates sponsored posts, promotional banners, and feed advertisements.</li>
+  <li><b>Focus Guardrails &amp; Session Limits:</b> Set intentional app sessions (1 to 60 minutes), Daily Limits, Cooldowns, Breath Gate, and Effort Friction, or block Reels, Feeds, and DMs.</li>
+  <li><b>Feed &amp; Explore Control:</b> Blur recommendation grids, hide story and notes trays, or toggle minimal viewing modes.</li>
   <li><b>Autoplay Blocker:</b> Stops video feeds from playing automatically so you choose what to watch.</li>
-  <li><b>Privacy & App Lock:</b> Protect your application or lock sensitive individual chats using PIN or Biometric / Fingerprint authentication.</li>
+  <li><b>Privacy &amp; App Lock:</b> Protect the app or lock individual direct message conversations using PIN or Biometric / Fingerprint authentication.</li>
   <li><b>Link Sanitizer:</b> Automatically strips tracking parameters (like <code>fbclid</code> and <code>igsh</code>) before opening or sharing links.</li>
-  <li><b>On-Device Core & Optional Ad-Gated Extras:</b> Zero FocusGram telemetry, analytics, or credential interception. Optional extras — <b>Media Downloader</b>, <b>Ghost Mode</b>, <b>Follow Insights</b>, <b>re-enabling the Ad Blocker</b>, and <b>optional session/daily limit extensions</b> — use an isolated Adsterra rewarded-ad WebView only while that screen is open (and can be disabled in Developer Options).</li>
+  <li><b>On-Device Privacy &amp; Ad-Free:</b> Zero FocusGram telemetry, analytics, tracking, or ad SDKs. Preferences, screen time, and watch history stay on your device.</li>
 </ul>
 
 <p><b>Permissions:</b></p>

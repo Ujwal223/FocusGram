@@ -195,6 +195,12 @@ class UserScriptManager(private val context: Context) {
                         p.startsWith('/two_factor') || p.startsWith('/challenge') || p.startsWith('/onetap') || p.startsWith('/privacy')) return true;
                     if (document.getElementById('loginForm') ||
                         document.querySelector('form[action*="login"], form[action*="signup"], form input[type="password"], input[name="password"]')) return true;
+                    if ((p === '/' || p === '') &&
+                        !document.querySelector('svg[aria-label="Home"], svg[aria-label="Direct"], svg[aria-label="Messages"], svg[aria-label="Search"], svg[aria-label="Explore"], a[href*="/direct/inbox"], a[href*="/explore/"], article')) {
+                        if (document.querySelector('a[href*="/accounts/login"], a[href*="/accounts/emailsignup"], a[href*="/accounts/signup"]')) return true;
+                        var bText = (document.body && document.body.innerText ? document.body.innerText : '').trim();
+                        if (/from\s+meta/i.test(bText)) return true;
+                    }
                 } catch (_) {}
                 return false;
             })()) {

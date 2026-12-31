@@ -43,30 +43,6 @@ object AppIconManager {
                 category = "Core",
                 iconRes = R.mipmap.ic_launcher
             )
-            val PITCH_BLACK = IconOption(
-                id = "pitch_black",
-                aliasSuffix = "MainActivityPitchBlack",
-                displayName = "Pitch Black",
-                subtitle = "True OLED stealth black aesthetic",
-                category = "Core",
-                iconRes = R.mipmap.ic_launcher_pitch_black
-            )
-            val ALL_WHITE = IconOption(
-                id = "all_white",
-                aliasSuffix = "MainActivityAllWhite",
-                displayName = "All White",
-                subtitle = "Minimalist bright white with clean camera",
-                category = "Core",
-                iconRes = R.mipmap.ic_launcher_all_white
-            )
-            val REDESIGN = IconOption(
-                id = "redesign",
-                aliasSuffix = "MainActivityRedesign",
-                displayName = "Modern Insta",
-                subtitle = "Official modern brand redesign",
-                category = "Redesigns",
-                iconRes = R.mipmap.ic_launcher_redesign
-            )
             val ABSTRACT = IconOption(
                 id = "abstract",
                 aliasSuffix = "MainActivityAbstract",
@@ -108,11 +84,7 @@ object AppIconManager {
                 iconRes = R.mipmap.ic_launcher_scribble
             )
 
-            private val baseOptions = listOf(
-                DEFAULT,
-                PITCH_BLACK,
-                ALL_WHITE,
-                REDESIGN,
+            private val baseRedesignOptions = listOf(
                 ABSTRACT,
                 FOREST,
                 GOLDEN,
@@ -121,7 +93,13 @@ object AppIconManager {
             )
 
             fun values(): Array<IconOption> {
-                return (baseOptions + FlavorIconCatalog.originalOptions).toTypedArray()
+                return (
+                    listOf(DEFAULT) +
+                        FlavorIconCatalog.coreOptions +
+                        FlavorIconCatalog.redesignOptions +
+                        baseRedesignOptions +
+                        FlavorIconCatalog.originalOptions
+                    ).toTypedArray()
             }
 
             fun fromId(id: String): IconOption {
@@ -164,6 +142,48 @@ object AppIconManager {
         if (context is Activity) {
             applyTaskDescription(context, iconId)
         }
+    }
+
+    /**
+     * Repairs launcher component state after an upgrade or flavor switch (e.g. from standard
+     * to fdroid) that removed the previously enabled `<activity-alias>` while `.MainActivityDefault`
+     * remained disabled in Android's PackageManager state.
+     *
+     * @return `true` if the saved [savedIconId] was missing or no launcher alias was enabled and
+     *         the icon was reset to [IconOption.DEFAULT].
+     */
+    fun ensureValidLauncherIcon(context: Context, savedIconId: String): Boolean {
+        val packageManager = context.packageManager
+        val packageName = context.packageName
+        val validOptions = IconOption.values()
+        val savedExists = validOptions.any { it.id.equals(savedIconId, ignoreCase = true) }
+
+        val hasEnabledAlias = validOptions.any { option ->
+            val candidates = listOf(
+                ComponentName(packageName, "com.ujwal.focusgram.${option.aliasSuffix}"),
+                ComponentName(packageName, "$packageName.${option.aliasSuffix}")
+            ).distinct()
+            candidates.any { comp ->
+                try {
+                    val state = packageManager.getComponentEnabledSetting(comp)
+                    if (option == IconOption.DEFAULT) {
+                        state == PackageManager.COMPONENT_ENABLED_STATE_ENABLED ||
+                            state == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
+                    } else {
+                        state == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                    }
+                } catch (_: Exception) {
+                    false
+                }
+            }
+        }
+
+        if (!savedExists || !hasEnabledAlias) {
+            Log.w(TAG, "Launcher icon state invalid (savedIconId=$savedIconId, savedExists=$savedExists, hasEnabledAlias=$hasEnabledAlias); resetting to default.")
+            setAppIcon(context, IconOption.DEFAULT.id)
+            return true
+        }
+        return false
     }
 
     /**

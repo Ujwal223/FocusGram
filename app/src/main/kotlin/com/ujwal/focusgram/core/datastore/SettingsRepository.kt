@@ -127,6 +127,7 @@ class SettingsRepository(private val context: Context) {
             activeSessionIsActive = prefs[KEY_ACTIVE_SESSION_IS_ACTIVE] ?: false,
 
             hasSeenGestureGuide = prefs[KEY_HAS_SEEN_GESTURE_GUIDE] ?: false,
+            hasLoggedIn = prefs[KEY_HAS_LOGGED_IN] ?: false,
             isMigrationCompleted = prefs[KEY_IS_MIGRATION_COMPLETED] ?: false,
             isMigrationDeclined = prefs[KEY_IS_MIGRATION_DECLINED] ?: false,
             grayscaleSchedules = prefs[KEY_GRAYSCALE_SCHEDULES] ?: "[]",
@@ -464,6 +465,7 @@ class SettingsRepository(private val context: Context) {
     suspend fun setHideSupportBanner(enabled: Boolean) = setBoolean(KEY_HIDE_SUPPORT_BANNER, enabled)
     suspend fun setDisableAutoUpdateCheck(enabled: Boolean) = setBoolean(KEY_DISABLE_AUTO_UPDATE_CHECK, enabled)
     suspend fun setAdRewardsEnabled(enabled: Boolean) = setBoolean(KEY_AD_REWARDS_ENABLED, enabled)
+    suspend fun setHasLoggedIn(loggedIn: Boolean) = setBoolean(KEY_HAS_LOGGED_IN, loggedIn)
 
     suspend fun getDismissedUpdateVersion(): String? {
         val prefs = context.dataStore.data.first()
@@ -568,5 +570,6 @@ class SettingsRepository(private val context: Context) {
         val KEY_HIDE_SUPPORT_BANNER = booleanPreferencesKey("hide_support_banner")
         val KEY_DISABLE_AUTO_UPDATE_CHECK = booleanPreferencesKey("disable_auto_update_check")
         val KEY_AD_REWARDS_ENABLED = booleanPreferencesKey("ad_rewards_enabled")
+        val KEY_HAS_LOGGED_IN = booleanPreferencesKey("has_logged_in")
     }
 }

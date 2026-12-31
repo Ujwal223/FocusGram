@@ -31,17 +31,23 @@ class ChatLockAndAppIconTest {
     @Test
     fun testAppIconOptionsCompleteness() {
         val options = AppIconManager.IconOption.values()
-        val expectedCount = if (BuildConfig.INCLUDE_ORIGINAL_ICONS) 13 else 9
+        val expectedCount = if (BuildConfig.INCLUDE_ORIGINAL_ICONS) 13 else 6
         assertEquals(expectedCount, options.size)
 
         val ids = options.map { it.id }.toSet()
         // Core icons
         assertTrue(ids.contains("default"))
-        assertTrue(ids.contains("pitch_black"))
-        assertTrue(ids.contains("all_white"))
+        if (BuildConfig.INCLUDE_ORIGINAL_ICONS) {
+            assertTrue(ids.contains("pitch_black"))
+            assertTrue(ids.contains("all_white"))
+            assertTrue(ids.contains("redesign"))
+        } else {
+            assertFalse(ids.contains("pitch_black"))
+            assertFalse(ids.contains("all_white"))
+            assertFalse(ids.contains("redesign"))
+        }
 
-        // Alt Redesigns
-        assertTrue(ids.contains("redesign"))
+        // Non-brand Redesigns (included in both flavors)
         assertTrue(ids.contains("abstract"))
         assertTrue(ids.contains("forest"))
         assertTrue(ids.contains("golden"))
@@ -70,16 +76,20 @@ class ChatLockAndAppIconTest {
         }
 
         assertEquals(AppIconManager.IconOption.DEFAULT, AppIconManager.IconOption.fromId("default"))
-        assertEquals(AppIconManager.IconOption.REDESIGN, AppIconManager.IconOption.fromId("redesign"))
-        assertEquals("Modern Insta", AppIconManager.IconOption.REDESIGN.displayName)
-        assertEquals(AppIconManager.IconOption.PITCH_BLACK, AppIconManager.IconOption.fromId("pitch_black"))
-        assertEquals(AppIconManager.IconOption.ALL_WHITE, AppIconManager.IconOption.fromId("all_white"))
         if (BuildConfig.INCLUDE_ORIGINAL_ICONS) {
+            val redesign = AppIconManager.IconOption.fromId("redesign")
+            assertEquals("redesign", redesign.id)
+            assertEquals("Modern Insta", redesign.displayName)
+            assertEquals("pitch_black", AppIconManager.IconOption.fromId("pitch_black").id)
+            assertEquals("all_white", AppIconManager.IconOption.fromId("all_white").id)
             assertEquals("polaroid", AppIconManager.IconOption.fromId("polaroid").id)
             assertEquals("viewfinder", AppIconManager.IconOption.fromId("viewfinder").id)
             assertEquals("minimalist", AppIconManager.IconOption.fromId("minimalist").id)
             assertEquals("vibrant", AppIconManager.IconOption.fromId("vibrant").id)
         } else {
+            assertEquals(AppIconManager.IconOption.DEFAULT, AppIconManager.IconOption.fromId("pitch_black"))
+            assertEquals(AppIconManager.IconOption.DEFAULT, AppIconManager.IconOption.fromId("all_white"))
+            assertEquals(AppIconManager.IconOption.DEFAULT, AppIconManager.IconOption.fromId("redesign"))
             assertEquals(AppIconManager.IconOption.DEFAULT, AppIconManager.IconOption.fromId("polaroid"))
         }
         assertEquals(AppIconManager.IconOption.DEFAULT, AppIconManager.IconOption.fromId("unknown_id"))

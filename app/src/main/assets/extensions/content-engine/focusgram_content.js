@@ -593,16 +593,19 @@
                 document.querySelector('form[action*="login"], form[action*="signup"], form input[type="password"], input[name="password"]')) {
                 return false;
             }
-            // Authenticated mobile/desktop web always renders a primary nav icon or feed article.
-            if (document.querySelector('svg[aria-label="Home"], svg[aria-label="Direct"], svg[aria-label="Messages"], svg[aria-label="Search"], svg[aria-label="New post"], a[href*="/direct/inbox"], article')) {
+            // Authenticated mobile/desktop web always renders primary nav controls or feed content.
+            if (document.querySelector('svg[aria-label="Home"], svg[aria-label="Direct"], svg[aria-label="Messages"], svg[aria-label="Search"], svg[aria-label="Explore"], svg[aria-label="New post"], svg[aria-label="Reels"], svg[aria-label="Notifications"], svg[aria-label="Activity Feed"], a[href*="/direct/inbox"], a[href*="/explore/"], img[alt*="profile picture" i], article')) {
                 return false;
             }
             if (document.querySelector('a[href*="/accounts/login"], a[href*="/accounts/emailsignup"], a[href*="/accounts/signup"]')) {
                 return true;
             }
             const bodyText = (document.body?.innerText || '').trim();
-            if (!bodyText) return false;
-            const hasMetaFooter = /from\s+meta/i.test(bodyText);
+            const hasMetaElement = !!document.querySelector('svg[aria-label*="meta" i], img[alt*="meta" i], [aria-label*="from meta" i]');
+            const hasLanguageSelect = !!document.querySelector('select[aria-label*="language" i], footer select');
+            if (!bodyText && !hasMetaElement && !hasLanguageSelect) return false;
+            const hasSvgLogoFallback = bodyText.length <= 200 && /\bfrom\b/i.test(bodyText) && (!!document.querySelector('svg') || /\benglish\b/i.test(bodyText));
+            const hasMetaFooter = /from\s+meta/i.test(bodyText) || (hasMetaElement && (/\bfrom\b/i.test(bodyText) || hasLanguageSelect)) || (hasLanguageSelect && /\bfrom\b/i.test(bodyText)) || hasSvgLogoFallback;
             const hasLoginPrompt = /\b(log\s*in|sign\s*up|create\s+new\s+account|open\s+(?:the\s+)?app|use\s+the\s+instagram\s+app)\b/i.test(bodyText);
             return hasMetaFooter || hasLoginPrompt;
         } catch (_) {}
@@ -618,43 +621,71 @@
         return true;
     }
 
+    function hasAuthenticatedDom() {
+        try {
+            if (isAuthPage()) return false;
+            return !!document.querySelector(
+                'svg[aria-label="Home"], svg[aria-label="Direct"], svg[aria-label="Messages"], ' +
+                'svg[aria-label="Search"], svg[aria-label="Explore"], svg[aria-label="New post"], ' +
+                'svg[aria-label="Reels"], svg[aria-label="Notifications"], svg[aria-label="Activity Feed"], ' +
+                'a[href*="/direct/t/"], a[href*="/explore/"], img[alt*="profile picture" i], ' +
+                '[role="grid"], [role="list"], article'
+            );
+        } catch (_) {
+            return false;
+        }
+    }
+
+    let lastReportedAuthState = null;
+    function reportAuthState(isAuthenticated, isAuth) {
+        const key = `${!!isAuthenticated}:${!!isAuth}`;
+        if (lastReportedAuthState === key) return;
+        lastReportedAuthState = key;
+        postToNative({ action: 'authStateChanged', isAuthenticated: !!isAuthenticated, isAuthPage: !!isAuth, url: window.location.href });
+    }
+
     // Absolute black-box boundary: if on any auth/login page,
     // do NOT touch the DOM, do NOT inject styles, do NOT install interceptors.
     if (isAuthPage()) {
-        postToNative({ action: 'authStateChanged', isAuthenticated: false, isAuthPage: true, url: window.location.href });
+        reportAuthState(false, true);
         let authCheckInterval = setInterval(() => {
             if (!isAuthPage()) {
                 clearInterval(authCheckInterval);
-                postToNative({ action: 'authStateChanged', isAuthenticated: true, isAuthPage: false, url: window.location.href });
+                reportAuthState(true, false);
                 window.location.reload();
             }
         }, 1000);
         return;
     } else if (isUnauthenticatedLandingSplash()) {
-        postToNative({ action: 'authStateChanged', isAuthenticated: false, isAuthPage: true, url: window.location.href });
+        reportAuthState(false, true);
         redirectSplashToLoginIfNeeded();
         return;
-    } else {
-        postToNative({ action: 'authStateChanged', isAuthenticated: true, isAuthPage: false, url: window.location.href });
+    } else if (hasAuthenticatedDom()) {
+        reportAuthState(true, false);
     }
 
-    // Re-verify login form or unauthenticated splash when DOM finishes hydrating on root path
+    // Re-verify login form, unauthenticated splash, or confirmed authenticated DOM once hydrated.
     const scheduleRootAuthRecheck = () => {
         if (isAuthPage()) {
-            postToNative({ action: 'authStateChanged', isAuthenticated: false, isAuthPage: true, url: window.location.href });
+            reportAuthState(false, true);
             return;
         }
         if (redirectSplashToLoginIfNeeded()) return;
+        if (hasAuthenticatedDom()) {
+            reportAuthState(true, false);
+        }
         setTimeout(() => {
             if (isAuthPage()) {
-                postToNative({ action: 'authStateChanged', isAuthenticated: false, isAuthPage: true, url: window.location.href });
+                reportAuthState(false, true);
                 return;
             }
-            redirectSplashToLoginIfNeeded();
+            if (!redirectSplashToLoginIfNeeded() && hasAuthenticatedDom()) {
+                reportAuthState(true, false);
+            }
         }, 700);
         setTimeout(() => {
-            if (!isAuthPage()) {
-                redirectSplashToLoginIfNeeded();
+            if (!isAuthPage() && !redirectSplashToLoginIfNeeded() && hasAuthenticatedDom()) {
+                reportAuthState(true, false);
             }
         }, 1800);
     };
@@ -664,6 +695,11 @@
     } else {
         scheduleRootAuthRecheck();
     }
+    window.addEventListener('load', scheduleRootAuthRecheck, { once: true });
+    window.addEventListener('pageshow', scheduleRootAuthRecheck);
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) scheduleRootAuthRecheck();
+    });
 
     console.log('[FocusGram] In-page controller initialized.');
 
@@ -3763,6 +3799,7 @@
     }
 
     function setupDomObservers() {
+        if (redirectSplashToLoginIfNeeded()) return;
         if (!document.getElementById(STYLE_ID)) {
             updateGuardrailsCSS();
         }
@@ -3772,6 +3809,7 @@
         transformLinkModalContentScript();
 
         const observer = new MutationObserver(() => {
+            if (redirectSplashToLoginIfNeeded()) return;
             if (!document.getElementById(STYLE_ID)) {
                 updateGuardrailsCSS();
             }
@@ -4033,19 +4071,28 @@
         }
     }
 
-    const originalFetch = window.fetch.bind(window);
-    window.fetch = function(...args) {
-        const url = typeof args[0] === 'string' ? args[0] : (args[0]?.url || '');
-        
-        if (url.includes('share') || url.includes('direct_share') || url.includes('direct/share')) {
-            console.log('[FocusGram] Share API detected:', url);
-            shareSheetActive = true;
-            checkStateAndNotify();
-            startShareSheetMonitoring();
+    try {
+        const fetchDesc = Object.getOwnPropertyDescriptor(window, 'fetch');
+        if (!fetchDesc || fetchDesc.writable || fetchDesc.configurable) {
+            const originalFetch = window.fetch.bind(window);
+            Object.defineProperty(window, 'fetch', {
+                configurable: true,
+                writable: true,
+                value: function(...args) {
+                    const url = typeof args[0] === 'string' ? args[0] : (args[0]?.url || '');
+
+                    if (url.includes('share') || url.includes('direct_share') || url.includes('direct/share')) {
+                        console.log('[FocusGram] Share API detected:', url);
+                        shareSheetActive = true;
+                        checkStateAndNotify();
+                        startShareSheetMonitoring();
+                    }
+
+                    return originalFetch.apply(this, args);
+                }
+            });
         }
-        
-        return originalFetch.apply(this, args);
-    };
+    } catch (_) {}
 
     // Unblur reveal engine (tap and 350ms hold).
     const HOLD_MS = 350, MOVE_TOL = 24;
@@ -4467,7 +4514,7 @@
         }
 
         // 7. Scroll lock on body (exclude Direct inbox so inbox is not mistaken for a modal)
-        if (!path.startsWith('/direct')) {
+        if (!path.startsWith('/direct') && document.body) {
             const bodyOverflow = getComputedStyle(document.body).overflow;
             if (bodyOverflow === "hidden" || bodyOverflow === "hidden auto") {
                 return true;
@@ -5060,6 +5107,14 @@
     }
 
     function checkStateAndNotify() {
+        if (isAuthPage()) {
+            reportAuthState(false, true);
+            return;
+        }
+        if (redirectSplashToLoginIfNeeded()) return;
+        if (hasAuthenticatedDom()) {
+            reportAuthState(true, false);
+        }
         evaluateChatLockState();
         extractThreadParticipants();
         maskInboxChatPreviews();
@@ -5675,7 +5730,7 @@
         if (!msg) return;
 
         if (msg.revealMode) {
-            mode = msg.revealMode;
+            currentSettings.unblurMode = msg.revealMode;
         }
 
         if (msg.action === 'revealMode') {
@@ -5698,7 +5753,7 @@
             window.__FG_DEBUG__ = currentSettings.debugLogs === true;
             try { if (window.wrappedJSObject) window.wrappedJSObject.__FG_DEBUG__ = window.__FG_DEBUG__; } catch (_) {}
             if (msg.settings.unblurMode) {
-                mode = msg.settings.unblurMode;
+                currentSettings.unblurMode = msg.settings.unblurMode;
             }
             if (currentSettings.storySearchEnabled === false) {
                 const existing = document.getElementById('fg-story-search-card');
@@ -7021,7 +7076,7 @@
         if (response && response.settings) {
             Object.assign(currentSettings, response.settings);
             if (response.settings.unblurMode) {
-                mode = response.settings.unblurMode;
+                currentSettings.unblurMode = response.settings.unblurMode;
             }
             updateGuardrailsCSS();
             hideNav();

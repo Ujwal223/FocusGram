@@ -3,9 +3,39 @@ package com.ujwal.focusgram.core.utils
 import com.ujwal.focusgram.R
 
 /**
- * Provides historical "Originals" launcher icon entries for standard builds.
+ * Provides brand-glyph and historical "Originals" launcher icon entries for standard builds.
  */
 internal object FlavorIconCatalog {
+    val coreOptions: List<AppIconManager.IconOption> = listOf(
+        AppIconManager.IconOption(
+            id = "pitch_black",
+            aliasSuffix = "MainActivityPitchBlack",
+            displayName = "Pitch Black",
+            subtitle = "True OLED stealth black aesthetic",
+            category = "Core",
+            iconRes = R.mipmap.ic_launcher_pitch_black
+        ),
+        AppIconManager.IconOption(
+            id = "all_white",
+            aliasSuffix = "MainActivityAllWhite",
+            displayName = "All White",
+            subtitle = "Minimalist bright white with clean camera",
+            category = "Core",
+            iconRes = R.mipmap.ic_launcher_all_white
+        )
+    )
+
+    val redesignOptions: List<AppIconManager.IconOption> = listOf(
+        AppIconManager.IconOption(
+            id = "redesign",
+            aliasSuffix = "MainActivityRedesign",
+            displayName = "Modern Insta",
+            subtitle = "Official modern brand redesign",
+            category = "Redesigns",
+            iconRes = R.mipmap.ic_launcher_redesign
+        )
+    )
+
     val originalOptions: List<AppIconManager.IconOption> = listOf(
         AppIconManager.IconOption(
             id = "polaroid",

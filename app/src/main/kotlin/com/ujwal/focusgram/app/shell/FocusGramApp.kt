@@ -515,7 +515,7 @@ fun FocusGramApp() {
     var isBioFocused by remember { mutableStateOf(false) }
     var selectedBioStyle by remember { mutableStateOf("bold") }
     var isModalActive by remember { mutableStateOf(false) }
-    var isUserAuthenticated: Boolean by remember { mutableStateOf(true) }
+    var isUserAuthenticated: Boolean by remember { mutableStateOf(initialSettings.hasLoggedIn) }
     var isAuthPage: Boolean by remember { mutableStateOf(GeckoSessionManager.isAuthUrl(sessionManager.currentUrl.value)) }
 
     var sessionDurationMinutes by rememberSaveable {
@@ -927,9 +927,10 @@ fun FocusGramApp() {
     }
 
     // Halt HTML5 media players when navigating away from webview or when security gates engage.
+    // Keep the session active across in-app subscreens so Gecko does not trigger its 10s memory-pressure purge.
     LaunchedEffect(destination, isGateActive) {
         if (destination != AppDestination.MAIN_WEBVIEW || isGateActive) {
-            sessionManager.pauseMedia()
+            sessionManager.pauseMedia(deactivateSession = isGateActive || destination == AppDestination.ADSTERRA_REWARDED)
         } else if (isAppInForeground) {
             sessionManager.resumeMedia()
         }
@@ -979,7 +980,7 @@ fun FocusGramApp() {
                 val currentMode = IslandMode.fromUrl(activeUrl)
                 isModalActive = currentMode == IslandMode.HIDDEN
                 sessionManager.isModalActive = isModalActive
-                if (!isAuthUrl(activeUrl)) {
+                if (!isAuthUrl(activeUrl) && settings.hasLoggedIn) {
                     isAuthPage = false
                     isUserAuthenticated = true
                     sessionManager.setAuthenticated(true)
@@ -988,7 +989,7 @@ fun FocusGramApp() {
                     sessionManager.onResume()
                     sessionManager.resumeMedia()
                 } else {
-                    sessionManager.pauseMedia()
+                    sessionManager.pauseMedia(deactivateSession = currentIsGateActive || currentDestination == AppDestination.ADSTERRA_REWARDED)
                 }
             }
         }
@@ -1020,6 +1021,10 @@ fun FocusGramApp() {
             isAuthPage = isAuthRoute
             if (isAuthRoute) {
                 isUserAuthenticated = false
+                sessionManager.setAuthenticated(false)
+                if (settings.hasLoggedIn) {
+                    scope.launch { settingsRepository.setHasLoggedIn(false) }
+                }
             }
             sessionManager.updateCurrentUrl(newUrl)
             sessionManager.updateIslandMode(mode)
@@ -1096,6 +1101,11 @@ fun FocusGramApp() {
             isUserAuthenticated = effectiveAuth
             isAuthPage = authPage || !authenticated || authUrl
             sessionManager.setAuthenticated(effectiveAuth)
+            if (effectiveAuth && !settings.hasLoggedIn) {
+                scope.launch { settingsRepository.setHasLoggedIn(true) }
+            } else if ((authPage || authUrl) && settings.hasLoggedIn) {
+                scope.launch { settingsRepository.setHasLoggedIn(false) }
+            }
         }
         extensionManager.onFollowListBatch = { username, listType, targetIgId, hasMore, isFirstPage, users ->
             if (com.ujwal.focusgram.BuildConfig.DEBUG) {
@@ -1151,6 +1161,9 @@ fun FocusGramApp() {
                 if (isAuthRoute) {
                     isUserAuthenticated = false
                     sessionManager.setAuthenticated(false)
+                    if (settings.hasLoggedIn) {
+                        scope.launch { settingsRepository.setHasLoggedIn(false) }
+                    }
                 }
                 sessionManager.updateCurrentUrl(newUrl)
                 sessionManager.updateIslandMode(mode)
@@ -1185,13 +1198,8 @@ fun FocusGramApp() {
             android.util.Log.e("FocusGramApp", "Could not attach native messaging to the main GeckoSession", error)
         }
 
-        val initialUrl = when {
-            settings.minimalModeEnabled -> "https://www.instagram.com/direct/inbox/"
-            settings.startupPage == "following" -> "https://www.instagram.com/?variant=following"
-            settings.startupPage == "favorites" -> "https://www.instagram.com/?variant=favorites"
-            settings.startupPage == "direct" -> "https://www.instagram.com/direct/inbox/"
-            else -> GeckoSessionManager.DEFAULT_URL
-        }
+        sessionManager.setAuthenticated(initialSettings.hasLoggedIn)
+        val initialUrl = GeckoSessionManager.resolveStartupUrl(settings)
         val isUpdateNoticePending = !settings.isMigrationCompleted &&
             !settings.isMigrationDeclined &&
             com.ujwal.focusgram.core.datastore.LegacyUpdateDetector.hasLegacyData(context)
@@ -1205,7 +1213,7 @@ fun FocusGramApp() {
 
     var previousReloadSettings by remember { mutableStateOf<FocusSettings?>(null) }
     val effectiveSettings = remember(settings) {
-        if (com.ujwal.focusgram.BuildConfig.ENABLE_REWARDED_ADS) {
+        if (com.ujwal.focusgram.BuildConfig.ENABLE_REWARDED_ADS && settings.adRewardsEnabled) {
             settings
         } else {
             settings.copy(
@@ -1252,14 +1260,16 @@ fun FocusGramApp() {
     val isDmInbox = cleanCurrentPath == "/direct" || cleanCurrentPath == "/direct/inbox"
     val isRootHome = cleanCurrentPath == "/"
 
-    LaunchedEffect(isUserAuthenticated, isAuthPage, isGateActive, isChatLockActive, settings.hasSeenGestureGuide, destination, isDmThread, isDmInbox, isModalActive, settings.minimalModeEnabled) {
-        if (!isUserAuthenticated || isAuthPage || isGateActive || isChatLockActive) {
+    val islandMode by sessionManager.islandMode.collectAsState()
+
+    LaunchedEffect(isUserAuthenticated, isAuthPage, isGateActive, isChatLockActive, settings.hasSeenGestureGuide, destination, isDmThread, isDmInbox, isModalActive, settings.minimalModeEnabled, islandMode, isRootHome) {
+        if (!isUserAuthenticated || isAuthPage || isGateActive || isChatLockActive || islandMode == IslandMode.HIDDEN) {
             if (guideStep != com.ujwal.focusgram.feature.guide.GestureGuideStep.IDLE) {
                 guideStep = com.ujwal.focusgram.feature.guide.GestureGuideStep.IDLE
             }
             return@LaunchedEffect
         }
-        if (!settings.hasSeenGestureGuide && destination == AppDestination.MAIN_WEBVIEW && !isDmThread && !isDmInbox && !isModalActive && !settings.minimalModeEnabled) {
+        if (!settings.hasSeenGestureGuide && destination == AppDestination.MAIN_WEBVIEW && isRootHome && !isDmThread && !isDmInbox && !isModalActive && !settings.minimalModeEnabled) {
             if (guideStep == com.ujwal.focusgram.feature.guide.GestureGuideStep.IDLE) {
                 delay(800L)
                 guideStep = com.ujwal.focusgram.feature.guide.GestureGuideStep.DOUBLE_TAP_REFRESH
@@ -1431,7 +1441,6 @@ fun FocusGramApp() {
         color = if (isAppLight) Color.White else PureBlack
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            val islandMode by sessionManager.islandMode.collectAsState()
             val density = LocalDensity.current
             val isImeVisible = WindowInsets.ime.getBottom(density) > 0
             val isKeyboardOrInputActive = isImeVisible || isWebInputFocused
@@ -1470,7 +1479,7 @@ fun FocusGramApp() {
                         !isModalActive &&
                         !isWebInputFocused,
                 watchedCount = reelsWatchedSessionCount,
-                isDownloadEnabled = settings.videoDownloadEnabled,
+                isDownloadEnabled = effectiveSettings.videoDownloadEnabled,
                 onReelsClick = {
                     sessionManager.refreshReels()
                 },
@@ -1872,7 +1881,7 @@ fun FocusGramApp() {
                                 },
                                 onNavigateReelsHistory = { destination = AppDestination.REELS_HISTORY },
                                 onNavigateFollowInsights = {
-                                    if (com.ujwal.focusgram.BuildConfig.ENABLE_REWARDED_ADS) {
+                                    if (com.ujwal.focusgram.BuildConfig.ENABLE_REWARDED_ADS && settings.adRewardsEnabled) {
                                         destination = AppDestination.FOLLOW_INSIGHTS
                                     }
                                 },

@@ -84,6 +84,7 @@ data class FocusSettings(
     val activeSessionIsActive: Boolean = false,
 
     val hasSeenGestureGuide: Boolean = false,
+    val hasLoggedIn: Boolean = false,
     val isMigrationCompleted: Boolean = false,
     val isMigrationDeclined: Boolean = false,
     val grayscaleSchedules: String = "[]",

@@ -127,10 +127,10 @@ fun DailyLimitGateScreen(
             Spacer(modifier = Modifier.height(8.dp))
 
             Text(
-                text = if (isBlockedForToday) {
-                    "You have reached your daily Instagram screen time limit and used all extensions. FocusGram is locked for the rest of today."
-                } else {
-                    "You have reached your planned daily Instagram limit of ${TimeFormatters.formatMinutes(dailyLimitMinutes)}. Take a break or extend."
+                text = when {
+                    !adRewardsEnabled -> "You have reached your planned daily Instagram limit of ${TimeFormatters.formatMinutes(dailyLimitMinutes)}. FocusGram is locked for the rest of today."
+                    isBlockedForToday -> "You have reached your daily Instagram screen time limit and used all extensions. FocusGram is locked for the rest of today."
+                    else -> "You have reached your planned daily Instagram limit of ${TimeFormatters.formatMinutes(dailyLimitMinutes)}. Take a break or extend."
                 },
                 color = if (isDark) Color(0xFF8E8E93) else Color(0xFF6C6C70),
                 fontSize = 15.sp,
@@ -206,28 +206,30 @@ fun DailyLimitGateScreen(
                         )
                     }
 
-                    HorizontalDivider(
-                        color = if (isDark) Color(0xFF2C2C2E) else Color(0xFFE5E5EA),
-                        thickness = 0.5.dp,
-                        modifier = Modifier.padding(vertical = 12.dp)
-                    )
+                    if (adRewardsEnabled) {
+                        HorizontalDivider(
+                            color = if (isDark) Color(0xFF2C2C2E) else Color(0xFFE5E5EA),
+                            thickness = 0.5.dp,
+                            modifier = Modifier.padding(vertical = 12.dp)
+                        )
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Daily Extensions",
-                            color = if (isDark) Color(0xFF8E8E93) else Color(0xFF6C6C70),
-                            fontSize = 14.sp
-                        )
-                        Text(
-                            text = if (isBlockedForToday) "0 / 2 remaining (Locked)" else "$extensionsRemaining / 2 remaining",
-                            color = if (extensionsRemaining > 0) (if (isDark) Color.White else Color(0xFF111115)) else AlertRed,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Daily Extensions",
+                                color = if (isDark) Color(0xFF8E8E93) else Color(0xFF6C6C70),
+                                fontSize = 14.sp
+                            )
+                            Text(
+                                text = if (isBlockedForToday) "0 / 2 remaining (Locked)" else "$extensionsRemaining / 2 remaining",
+                                color = if (extensionsRemaining > 0) (if (isDark) Color.White else Color(0xFF111115)) else AlertRed,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                     }
                 }
             }

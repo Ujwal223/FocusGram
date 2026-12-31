@@ -416,8 +416,8 @@ private fun WelcomeSlide() {
             ValuePropRow(
                 icon = Icons.Default.HourglassBottom,
                 tint = FocusGold,
-                title = "Timed Reel Sessions",
-                subtitle = "Watch Reels intentionally with timers instead of infinite feeds."
+                title = "Timed App Sessions",
+                subtitle = "Set intentional 1 to 60 minute sessions and daily limits instead of endless scrolling."
             )
             ValuePropRow(
                 icon = Icons.Default.VisibilityOff,
@@ -429,7 +429,11 @@ private fun WelcomeSlide() {
                 icon = Icons.Default.Shield,
                 tint = FocusGreen,
                 title = "100% Client-Side Core",
-                subtitle = "Zero FocusGram telemetry or credential interception. Optional ad-gated extras load an isolated ad view only when opened."
+                subtitle = if (com.ujwal.focusgram.BuildConfig.ENABLE_REWARDED_ADS) {
+                    "Zero FocusGram telemetry or credential interception. Optional ad-gated extras load an isolated ad view only when opened."
+                } else {
+                    "Zero FocusGram telemetry, ads, or credential interception. Preferences and history stay on your device."
+                }
             )
         }
     }

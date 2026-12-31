@@ -705,11 +705,13 @@ class GeckoSessionManager(private val runtime: GeckoRuntime) {
         _canGoForward.value = canForward
     }
 
-    fun pauseMedia() {
+    fun pauseMedia(deactivateSession: Boolean = true) {
         try {
             val pauseJs = "try { window.__fgMediaPaused = true; document.querySelectorAll('video, audio').forEach(function(m){ try { m.pause(); } catch(_) {} }); } catch(_) {}"
             evaluateJs(pauseJs)
-            session.setActive(false)
+            if (deactivateSession) {
+                session.setActive(false)
+            }
         } catch (e: Exception) {
             Log.w(TAG, "Error pausing media: ${e.message}")
         }
@@ -737,6 +739,20 @@ class GeckoSessionManager(private val runtime: GeckoRuntime) {
     companion object {
         private const val TAG = "GeckoSessionManager"
         const val DEFAULT_URL = "https://www.instagram.com/"
+        const val DIRECT_INBOX_URL = "https://www.instagram.com/direct/inbox/"
+
+        /**
+         * Opens DMs first until a session is confirmed logged in so Instagram redirects
+         * unauthenticated launches straight to the login form instead of its root splash.
+         */
+        fun resolveStartupUrl(settings: FocusSettings): String = when {
+            !settings.hasLoggedIn -> DIRECT_INBOX_URL
+            settings.minimalModeEnabled -> DIRECT_INBOX_URL
+            settings.startupPage == "following" -> "https://www.instagram.com/?variant=following"
+            settings.startupPage == "favorites" -> "https://www.instagram.com/?variant=favorites"
+            settings.startupPage == "direct" -> DIRECT_INBOX_URL
+            else -> DEFAULT_URL
+        }
 
         fun isAuthUrl(url: String): Boolean {
             val lower = url.lowercase()

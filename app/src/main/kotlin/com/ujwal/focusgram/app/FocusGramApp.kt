@@ -59,6 +59,9 @@ class FocusGramApp : Application() {
             try {
                 settingsRepository.ensureFirstRunPersisted()
                 val settings = settingsRepository.settingsFlow.first()
+                if (com.ujwal.focusgram.core.utils.AppIconManager.ensureValidLauncherIcon(this@FocusGramApp, settings.appIcon)) {
+                    settingsRepository.setAppIcon(com.ujwal.focusgram.core.utils.AppIconManager.IconOption.DEFAULT.id)
+                }
                 com.ujwal.focusgram.feature.notifications.DmNotificationManager
                     .getInstance(this@FocusGramApp)
                     .setDmNotificationsEnabledSync(settings.dmNotificationsEnabled)
@@ -72,13 +75,7 @@ class FocusGramApp : Application() {
                         com.ujwal.focusgram.core.datastore.LegacyUpdateDetector.hasLegacyData(this@FocusGramApp)
 
                     if (!updateNoticePending && !settings.isFirstRun) {
-                        val initialUrl = when {
-                            settings.minimalModeEnabled -> "https://www.instagram.com/direct/inbox/"
-                            settings.startupPage == "following" -> "https://www.instagram.com/?variant=following"
-                            settings.startupPage == "favorites" -> "https://www.instagram.com/?variant=favorites"
-                            settings.startupPage == "direct" -> "https://www.instagram.com/direct/inbox/"
-                            else -> com.ujwal.focusgram.core.engine.GeckoSessionManager.DEFAULT_URL
-                        }
+                        val initialUrl = com.ujwal.focusgram.core.engine.GeckoSessionManager.resolveStartupUrl(settings)
                         manager.sessionManager.openAndLoad(initialUrl)
                         Log.i(TAG, "GeckoRuntime, session, and startup page preloaded successfully.")
                     } else {

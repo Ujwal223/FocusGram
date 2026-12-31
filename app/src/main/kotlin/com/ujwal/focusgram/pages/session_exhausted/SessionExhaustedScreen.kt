@@ -172,28 +172,30 @@ fun SessionExhaustedScreen(
                         )
                     }
 
-                    HorizontalDivider(
-                        color = if (isDark) Color(0xFF2C2C2E) else Color(0xFFE5E5EA),
-                        thickness = 0.5.dp,
-                        modifier = Modifier.padding(vertical = 12.dp)
-                    )
+                    if (adRewardsEnabled) {
+                        HorizontalDivider(
+                            color = if (isDark) Color(0xFF2C2C2E) else Color(0xFFE5E5EA),
+                            thickness = 0.5.dp,
+                            modifier = Modifier.padding(vertical = 12.dp)
+                        )
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Extensions Available",
-                            color = if (isDark) Color(0xFF8E8E93) else Color(0xFF6C6C70),
-                            fontSize = 14.sp
-                        )
-                        Text(
-                            text = "$extensionsRemaining / 3 remaining",
-                            color = if (extensionsRemaining > 0) (if (isDark) Color.White else Color(0xFF111115)) else Color(0xFFFF453A),
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Extensions Available",
+                                color = if (isDark) Color(0xFF8E8E93) else Color(0xFF6C6C70),
+                                fontSize = 14.sp
+                            )
+                            Text(
+                                text = "$extensionsRemaining / 3 remaining",
+                                color = if (extensionsRemaining > 0) (if (isDark) Color.White else Color(0xFF111115)) else Color(0xFFFF453A),
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                     }
                 }
             }

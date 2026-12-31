@@ -1,4 +1,5 @@
 <resources>
+    <color name="ic_launcher_bg_redesign">#462220</color>
     <color name="ic_launcher_bg_polaroid">#121212</color>
     <color name="ic_launcher_bg_viewfinder">#1A1410</color>
     <color name="ic_launcher_bg_minimalist">#000000</color>

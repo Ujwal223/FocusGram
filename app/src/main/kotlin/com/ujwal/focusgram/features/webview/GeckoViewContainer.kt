@@ -104,7 +104,9 @@ fun GeckoViewContainer(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.MATCH_PARENT
                     )
-                    coverUntilFirstPaint(android.graphics.Color.BLACK)
+                    // TextureView keeps its SurfaceTexture alive across visibility toggles and
+                    // composites cleanly under Compose overlays and predictive back gestures.
+                    setViewBackend(GeckoView.BACKEND_TEXTURE_VIEW)
                     setSession(sessionManager.session)
                     geckoViewRef = this
                 }
@@ -121,6 +123,7 @@ fun GeckoViewContainer(
                     sessionManager.onResume()
                     geckoView.requestLayout()
                     geckoView.invalidate()
+                    geckoView.postInvalidateOnAnimation()
                 }
             },
         )

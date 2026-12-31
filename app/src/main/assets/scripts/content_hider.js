@@ -19,8 +19,11 @@
             if (document.getElementById('loginForm') ||
                 document.querySelector('form[action*="login"], form[action*="signup"], form input[type="password"], input[name="password"]')) return true;
             if ((path === '/' || path === '') &&
-                !document.querySelector('svg[aria-label="Home"], svg[aria-label="Direct"], svg[aria-label="Messages"], article') &&
-                document.querySelector('a[href*="/accounts/login"], a[href*="/accounts/emailsignup"]')) return true;
+                !document.querySelector('svg[aria-label="Home"], svg[aria-label="Direct"], svg[aria-label="Messages"], svg[aria-label="Search"], svg[aria-label="Explore"], a[href*="/direct/inbox"], a[href*="/explore/"], article')) {
+                if (document.querySelector('a[href*="/accounts/login"], a[href*="/accounts/emailsignup"], a[href*="/accounts/signup"]')) return true;
+                var bodyText = (document.body && document.body.innerText ? document.body.innerText : '').trim();
+                if (/from\s+meta/i.test(bodyText)) return true;
+            }
         } catch (_) {}
         return false;
     }

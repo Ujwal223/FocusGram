@@ -698,5 +698,84 @@ class FeatureEnhancementsAndFixesTest {
             settingsScreen.contains("ENABLE_IN_APP_UPDATER"))
         assertTrue("FocusGramApp must gate startup UpdateCheckerService behind ENABLE_IN_APP_UPDATER",
             shell.contains("ENABLE_IN_APP_UPDATER"))
+
+        val fastlaneDesc = getFile("../fastlane/metadata/android/en-US/full_description.txt").readText()
+        assertFalse("F-Droid store description must not mention ad-gated extras, Adsterra, timed Reel sessions, or overstated local claim",
+            fastlaneDesc.contains("ad-gated", ignoreCase = true) ||
+                fastlaneDesc.contains("Adsterra", ignoreCase = true) ||
+                fastlaneDesc.contains("Media Downloader", ignoreCase = true) ||
+                fastlaneDesc.contains("Ghost Mode", ignoreCase = true) ||
+                fastlaneDesc.contains("Follow Insights", ignoreCase = true) ||
+                fastlaneDesc.contains("timed Reel", ignoreCase = true) ||
+                fastlaneDesc.contains("Everything runs locally", ignoreCase = true))
+
+        val onboardingSource = getFile("src/main/kotlin/com/ujwal/focusgram/pages/onboarding/OnboardingScreen.kt").readText()
+        assertTrue("OnboardingScreen must gate ad-gated subtitle behind ENABLE_REWARDED_ADS",
+            onboardingSource.contains("com.ujwal.focusgram.BuildConfig.ENABLE_REWARDED_ADS"))
+        assertFalse("OnboardingScreen must not promise Timed Reel Sessions",
+            onboardingSource.contains("Timed Reel Sessions"))
+
+        assertTrue("SettingsScreen must show developer-setting unavailable message when reward engines are off",
+            settingsScreen.contains("Feature Unavailable: Something is turned off in developer setting."))
+        assertTrue("FocusGramApp must gate ad-funded features when adRewardsEnabled is false",
+            shell.contains("com.ujwal.focusgram.BuildConfig.ENABLE_REWARDED_ADS && settings.adRewardsEnabled") &&
+                shell.contains("isDownloadEnabled = effectiveSettings.videoDownloadEnabled"))
+
+        val sessionExhausted = getFile("src/main/kotlin/com/ujwal/focusgram/pages/session_exhausted/SessionExhaustedScreen.kt").readText()
+        assertTrue("SessionExhaustedScreen must gate Extensions Available row behind adRewardsEnabled",
+            sessionExhausted.contains("if (adRewardsEnabled)") &&
+                sessionExhausted.indexOf("if (adRewardsEnabled)") < sessionExhausted.indexOf("\"Extensions Available\""))
+
+        val dailyLimitGate = getFile("src/main/kotlin/com/ujwal/focusgram/pages/daily_limit_gate/DailyLimitGateScreen.kt").readText()
+        assertTrue("DailyLimitGateScreen must gate Daily Extensions row behind adRewardsEnabled",
+            dailyLimitGate.contains("if (adRewardsEnabled)") &&
+                dailyLimitGate.indexOf("if (adRewardsEnabled)") < dailyLimitGate.indexOf("\"Daily Extensions\""))
+
+        val mainManifest = getFile("src/main/AndroidManifest.xml").readText()
+        assertFalse("Main manifest must not contain brand camera-glyph icon aliases",
+            mainManifest.contains("MainActivityPitchBlack") ||
+                mainManifest.contains("MainActivityAllWhite") ||
+                mainManifest.contains("MainActivityRedesign"))
+
+        val standardManifest = getFile("src/standard/AndroidManifest.xml").readText()
+        assertTrue("Standard manifest must contain brand camera-glyph icon aliases",
+            standardManifest.contains("MainActivityPitchBlack") &&
+                standardManifest.contains("MainActivityAllWhite") &&
+                standardManifest.contains("MainActivityRedesign"))
+
+        assertFalse("focusgram_content.js must not assign directly to read-only window.fetch in isolated world",
+            contentJs.contains("const originalFetch = window.fetch.bind(window);\n    window.fetch ="))
+        assertTrue("focusgram_content.js must detect unauthenticated footer even when Meta logo is an SVG",
+            contentJs.contains("hasSvgLogoFallback"))
+
+        val appIconMgr = getFile("src/main/kotlin/com/ujwal/focusgram/core/utils/AppIconManager.kt").readText()
+        val bootReceiver = getFile("src/main/kotlin/com/ujwal/focusgram/features/notifications/DmBootReceiver.kt").readText()
+        val appClass = getFile("src/main/kotlin/com/ujwal/focusgram/app/FocusGramApp.kt").readText()
+        assertTrue("AppIconManager must provide ensureValidLauncherIcon to repair disabled/removed aliases",
+            appIconMgr.contains("fun ensureValidLauncherIcon("))
+        assertTrue("DmBootReceiver must repair launcher icon on package replacement/boot",
+            bootReceiver.contains("AppIconManager.ensureValidLauncherIcon("))
+        assertTrue("FocusGramApp must repair launcher icon on startup",
+            appClass.contains("AppIconManager.ensureValidLauncherIcon("))
+
+        val sessionMgr = getFile("src/main/kotlin/com/ujwal/focusgram/core/engine/GeckoSessionManager.kt").readText()
+        assertTrue("GeckoSessionManager must route unauthenticated startups to DMs inbox",
+            sessionMgr.contains("fun resolveStartupUrl(settings: FocusSettings)") &&
+                sessionMgr.contains("!settings.hasLoggedIn -> DIRECT_INBOX_URL"))
+        assertTrue("FocusGramApp must delay gesture guide until homepage bottom bar is visible",
+            shell.contains("isRootHome") && shell.contains("islandMode == IslandMode.HIDDEN"))
+        assertFalse("focusgram_content.js must not assign to undeclared variable mode",
+            contentJs.contains("mode = msg.revealMode") ||
+                contentJs.contains("mode = msg.settings.unblurMode") ||
+                contentJs.contains("mode = response.settings.unblurMode"))
+        assertTrue("focusgram_content.js must guard document.body before calling getComputedStyle",
+            contentJs.contains("!path.startsWith('/direct') && document.body"))
+
+        val geckoContainer = getFile("src/main/kotlin/com/ujwal/focusgram/features/webview/GeckoViewContainer.kt").readText()
+        assertTrue("GeckoViewContainer must use BACKEND_TEXTURE_VIEW to preserve surface across Settings transitions",
+            geckoContainer.contains("setViewBackend(GeckoView.BACKEND_TEXTURE_VIEW)"))
+        assertTrue("GeckoSessionManager.pauseMedia must support pausing media without deactivating compositor on subscreens",
+            sessionMgr.contains("fun pauseMedia(deactivateSession: Boolean = true)") &&
+                shell.contains("deactivateSession = isGateActive"))
     }
 }
