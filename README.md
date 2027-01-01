@@ -1,25 +1,40 @@
-<div align="center"> 
- [ This APK Doesn't require the "Advanced Flow" to install on Android Devices. ]
-</div>
 <div align="center">
-
-<img width="120" height="120" alt="FocusGram Logo" src="assets/images/focusgram.png" style="border-radius: 28px;" />
-
-# FocusGram
-
-**Use Instagram on your terms**
-
-[![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL_3.0-blue.svg?style=for-the-badge)](LICENSE)
-[![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84.svg?style=for-the-badge&logo=android&logoColor=white)](https://developer.android.com)
-[![Release](https://img.shields.io/github/v/release/Ujwal223/FocusGram?style=for-the-badge&color=0969da)](https://github.com/Ujwal223/FocusGram/releases)
-[![Downloads](https://img.shields.io/github/downloads/Ujwal223/FocusGram/total?style=for-the-badge&color=fa8900)](https://github.com/Ujwal223/FocusGram/releases)
-[![Uptodown](https://img.shields.io/badge/Uptodown-Download-00A859?style=for-the-badge&logo=android&logoColor=white)](https://focusgram.en.uptodown.com/android)
-[![Support](https://img.shields.io/badge/Support-BuyMeMomo-FFDD00.svg?style=for-the-badge&logo=buymeacoffee&logoColor=black)](https://buymemomo.com/ujwal)
-[![Security Audit](https://img.shields.io/badge/Security_Audit-Passed_(MASVS)-success?style=for-the-badge&logo=shield)](Reports/SECURITY_REPORT.md)
-<!-- [![F-Droid](https://img.shields.io/badge/F--Droid-Download-0085FF?style=for-the-badge&logo=f-droid&logoColor=white)](https://f-droid.org/packages/com.ujwal.focusgram) -->
-
-<br/>
+  <!-- Main Hero Banner -->
+  <a href="https://focusgram.pages.dev">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://focusgram.pages.dev/api/fg?view=banner&theme=dark" />
+      <source media="(prefers-color-scheme: light)" srcset="https://focusgram.pages.dev/api/fg?view=banner&theme=light" />
+      <img alt="FocusGram: Use Instagram on your terms" src="https://focusgram.pages.dev/api/fg?view=banner&theme=dark" width="920" />
+    </picture>
+  </a>
+  <br /><br />
+  <!-- Tinted Status Pills -->
+  <a href="https://github.com/Ujwal223/FocusGram/blob/main/Reports/SECURITY_REPORT.md">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://focusgram.pages.dev/api/fg?view=pill&type=audit&theme=dark" />
+      <source media="(prefers-color-scheme: light)" srcset="https://focusgram.pages.dev/api/fg?view=pill&type=audit&theme=light" />
+      <img alt="MASVS Audit Passed" src="https://focusgram.pages.dev/api/fg?view=pill&type=audit&theme=dark" />
+    </picture>
+  </a>
+  <a href="https://buymemomo.com/ujwal">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://focusgram.pages.dev/api/fg?view=pill&type=momo&theme=dark" />
+      <source media="(prefers-color-scheme: light)" srcset="https://focusgram.pages.dev/api/fg?view=pill&type=momo&theme=light" />
+      <img alt="Buy Me Momo" src="https://focusgram.pages.dev/api/fg?view=pill&type=momo&theme=dark" />
+    </picture>
+  </a>
+  <br /><br />
+  <!-- Downloads Tray Card -->
+  <a href="https://github.com/Ujwal223/FocusGram/releases/latest">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://focusgram.pages.dev/api/fg?view=tray&theme=dark" />
+      <source media="(prefers-color-scheme: light)" srcset="https://focusgram.pages.dev/api/fg?view=tray&theme=light" />
+      <img alt="Downloads" src="https://focusgram.pages.dev/api/fg?view=tray&theme=dark" width="340" />
+    </picture>
+  </a>
+  <br /><br />
 </div>
+
 
 ---
 
@@ -38,68 +53,68 @@ FocusGram fixes this without modifying Instagram's app or using private APIs. It
 ## FocusGram vs Official Instagram
 
 | Feature | Official Instagram | FocusGram |
-| :--- | :---: | :---: |
-| **Ads & Sponsored Content** | Everywhere in feeds & stories | Completely blocked (FocusGram Content Engine) |
-| **Reels** | Endless scrolling trap | Block entirely or set timed sessions (1-30 min) |
-| **Feed & Explore** | Constant recommendations | Option to blur or hide feeds until tapped |
-| **Video Autoplay** | Plays automatically | Blocked, videos only play when you tap them |
-| **Screen Time Limits** | Basic reminders | Strict daily limits and habit insights |
-| **Mindfulness Gates** | None | Optional reflection pause, cooldowns, or typing challenge |
-| **App & Chat Lock** | None | Lock the entire app or specific chats with PIN / Fingerprint |
-| **Link Tracking** | Appends tracking tags (`igsh`, `fbclid`) | Automatically stripped before opening or sharing |
-| **DM File Sharing** | Standard Instagram sharing options | Send and save additional document, media, font, ebook, and code formats |
-| **Follow Insights** | No tracked-account follow history | Track follower and following changes for selected accounts |
-| **Data Privacy** | Telemetry and tracking | Zero FocusGram telemetry or analytics; core runs 100% on-device |
+| :--- | :--- | :--- |
+| **Ads & Sponsored Content** | Everywhere in feeds & stories | Blocked (Content Engine) |
+| **Reels** | Endless scroll trap | Blocked or timed (1–30 min) |
+| **Feed & Explore** | Constant recommendations | Blur or hide until tapped |
+| **Video Autoplay** | Plays automatically | Tap-to-play only |
+| **Screen Time Limits** | Basic reminders | Strict daily limits & insights |
+| **Mindfulness Gates** | None | Reflection pause, cooldown, or challenge |
+| **App & Chat Lock** | None | PIN / Biometric lock |
+| **Link Tracking** | Appends `igsh`, `fbclid` | Stripped before opening/sharing |
+| **DM File Sharing** | Standard media | Docs, fonts, ebooks, code & more |
+| **Follow Insights** | None | Tracked-account history |
+| **Data Privacy** | Telemetry & tracking | Zero FocusGram telemetry; on-device |
 
 ---
 
 ## Core Capabilities
 
-<table>
-  <tr>
-    <td width="50%">
-      <h3>Focus Guardrails</h3>
-      <ul>
-        <li><b>Timed Reel Sessions</b>: Watch Reels in structured blocks (1-30 min) before a gentle pause.</li>
-        <li><b>Daily Screen Time Limits</b>: Set strict daily quotas for overall usage.</li>
-        <li><b>Mindfulness Breath Gate</b>: A reflection pause before entering the app.</li>
-        <li><b>Cooldown Periods</b>: Enforce mandatory break intervals between sessions.</li>
-      </ul>
-    </td>
-    <td width="50%">
-      <h3>Calm Feeds & Content Control</h3>
-      <ul>
-        <li><b>Blur Explore & Feed</b>: Keep recommendation grids blurred until tapped.</li>
-        <li><b>Autoplay Blocker</b>: Prevents intrusive video playback from hijacking attention.</li>
-        <li><b>Minimal Mode</b>: Strips unnecessary clutter down to essential DMs and Feed.</li>
-        <li><b>Grayscale Filter</b>: Eliminates vibrant dopamine colors on demand or on schedule.</li>
-      </ul>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%">
-      <h3>Privacy & Security Locks</h3>
-      <ul>
-        <li><b>Biometric & PIN App Lock</b>: Secure the entire app behind Android Keystore authentication.</li>
-        <li><b>Individual Chat Lock</b>: Lock specific sensitive direct message conversations with separate PINs.</li>
-        <li><b>Link Sanitizer</b>: Strips <code>fbclid</code> and tracking parameters before sharing.</li>
-        <li><b>Zero FocusGram Telemetry</b>: No analytics, no crash reporting SDKs, and no user data sent by FocusGram.</li>
-        <li><b>Free Core + Optional Ad-Gated Extras</b>: All core focus, blocking, screen-time, and privacy features are free. Optional extras (<b>Media Downloader</b>, <b>Ghost Mode</b>, <b>Follow Insights</b>, <b>re-enabling the Ad Blocker</b>, and <b>extending expired session/daily limits</b>) are gated behind an isolated Adsterra rewarded-ad WebView that makes ad requests only while that screen is open (and can be disabled in Developer Options).</li>
-      </ul>
-    </td>
-    <td width="50%">
-      <h3>Native Android Experience</h3>
-      <ul>
-        <li><b>Modern Onboarding</b>: Clear guided setup explaining permissions and boundaries.</li>
-        <li><b>Update Checker</b>: In-app GitHub release notifications with one-tap downloads.</li>
-        <li><b>Dynamic Launcher Icons</b>: Custom app icons including OLED Pitch Black, Abstract, and Classic.</li>
-        <li><b>Reel History & Local Snapshots</b>: Save and revisit content stored completely offline in Room DB.</li>
-        <li><b>Follow Insights</b>: See follower and following changes for accounts you track.</li>
-        <li><b>DM File Tools</b>: Send DOCX, JSON, CSV, PDF, PPTX, XLSX, audio/video, font, ebook, code, and other files; save documents and files from direct messages.</li>
-      </ul>
-    </td>
-  </tr>
-</table>
+> [!NOTE]
+> **Privacy Boundary:** Login runs in a sandboxed browser engine (GeckoView); FocusGram does not log credentials, and core settings stay on-device.
+
+<details>
+<summary><strong>Focus Guardrails</strong>: Timed Reel sessions, daily limits, breath gate &amp; cooldowns</summary>
+
+- **Timed Reel Sessions:** Watch Reels in structured blocks (1–30 min) before a gentle pause.
+- **Daily Screen Time Limits:** Set strict daily quotas for overall usage.
+- **Mindfulness Breath Gate:** A reflection pause before entering the app.
+- **Cooldown Periods:** Enforce mandatory break intervals between sessions.
+
+</details>
+
+<details>
+<summary><strong>Calm Feeds &amp; Content Control</strong>: Blur Explore/Feed, autoplay blocker, minimal mode &amp; grayscale</summary>
+
+- **Blur Explore & Feed:** Keep recommendation grids blurred until tapped.
+- **Autoplay Blocker:** Prevents intrusive video playback from hijacking attention.
+- **Minimal Mode:** Strips unnecessary clutter down to essential DMs and Feed.
+- **Grayscale Filter:** Eliminates vibrant dopamine colors on demand or on schedule.
+
+</details>
+
+<details>
+<summary><strong>Privacy &amp; Security Locks</strong>: Biometric/PIN app lock, chat lock, link sanitizer &amp; zero telemetry</summary>
+
+- **Biometric & PIN App Lock:** Secure the entire app behind Android Keystore authentication.
+- **Individual Chat Lock:** Lock specific sensitive direct message conversations with separate PINs.
+- **Link Sanitizer:** Strips `fbclid` and tracking parameters before sharing.
+- **Zero FocusGram Telemetry:** No analytics, no crash reporting SDKs, and no user data sent by FocusGram.
+- **Free Core + Optional Ad-Gated Extras:** All core focus, blocking, screen-time, and privacy features are free. Optional extras (**Media Downloader**, **Ghost Mode**, **Follow Insights**, **re-enabling the Ad Blocker**, and **extending expired session/daily limits**) are gated behind an isolated Adsterra rewarded-ad WebView that makes ad requests only while that screen is open (and can be disabled in Developer Options).
+
+</details>
+
+<details>
+<summary><strong>Native Android Experience</strong>: Guided onboarding, updates, dynamic icons, Room DB &amp; DM file tools</summary>
+
+- **Modern Onboarding:** Clear guided setup explaining permissions and boundaries.
+- **Update Checker:** In-app GitHub release notifications with one-tap downloads.
+- **Dynamic Launcher Icons:** Custom app icons including OLED Pitch Black, Abstract, and Classic.
+- **Reel History & Local Snapshots:** Save and revisit content stored completely offline in Room DB.
+- **Follow Insights:** See follower and following changes for accounts you track.
+- **DM File Tools:** Send DOCX, JSON, CSV, PDF, PPTX, XLSX, audio/video, font, ebook, code, and other files; save documents and files from direct messages.
+
+</details>
 
 ---
 
@@ -107,10 +122,13 @@ FocusGram fixes this without modifying Instagram's app or using private APIs. It
 
 ### Installation
 
-- **Direct APK**: Download the latest release from [GitHub Releases](https://github.com/Ujwal223/FocusGram/releases). Available in architecture splits (`arm64-v8a`, `armeabi-v7a`, `x86_64`) and Universal APK.
+> [!NOTE]
+> This APK does not require the "Advanced Flow" to install on Android devices.
+
+- **Direct APK**: Download the latest release from [GitHub Releases](https://github.com/Ujwal223/FocusGram/releases/latest). Available in architecture splits (`arm64-v8a`, `armeabi-v7a`, `x86_64`) and Universal APK.
 - **Uptodown**: Download verified builds on [FocusGram on Uptodown](https://focusgram.en.uptodown.com/android).
-- <!-- **F-Droid**: Download verified builds on [F-Droid](https://f-droid.org/packages/com.ujwal.focusgram). -->
-- **Uncloned Edition (`com.instagram.android`)**: Replace the official Instagram app directly on your device via our [Uncloned Distribution Channel](https://focusgram.blogspot.com/).
+<!-- - **F-Droid**: Download verified builds on [F-Droid](https://f-droid.org/packages/com.ujwal.focusgram). -->
+- **Uncloned Edition (`com.instagram.android`)**: Replace the official Instagram app directly on your device via the [Uncloned Edition page](https://focusgram.pages.dev/uncloned).
 
 ---
 
@@ -204,4 +222,10 @@ Licensed under the [GNU Affero General Public License v3.0 (AGPL-3.0)](LICENSE).
 
 If FocusGram has helped you regain control of your attention, support continuous open-source development:
 
-[![Buy Me a Momo](https://img.shields.io/badge/-%F0%9F%A5%9F%20Buy%20Me%20a%20Momo-FF6B35?style=for-the-badge&labelColor=1a1a1a)](https://buymemomo.com/ujwal)
+<a href="https://buymemomo.com/ujwal">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://focusgram.pages.dev/api/fg?view=pill&type=momo&theme=dark" />
+    <source media="(prefers-color-scheme: light)" srcset="https://focusgram.pages.dev/api/fg?view=pill&type=momo&theme=light" />
+    <img alt="Buy Me a Momo" src="https://focusgram.pages.dev/api/fg?view=pill&type=momo&theme=dark" />
+  </picture>
+</a>
