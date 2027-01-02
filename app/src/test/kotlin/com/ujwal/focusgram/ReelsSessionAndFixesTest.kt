@@ -92,8 +92,8 @@ class ReelsSessionAndFixesTest {
         )
         assertTrue(
             "Extension manifests must bump beyond v3.1.1 cached versions and grant geckoViewAddons",
-            contentManifest.contains("\"3.6.2\"") &&
-                reelsManifest.contains("\"1.6\"") &&
+            contentManifest.contains("\"3.6.3\"") &&
+                reelsManifest.contains("\"1.7\"") &&
                 reelsManifest.contains("\"geckoViewAddons\"")
         )
         assertTrue(
@@ -255,11 +255,39 @@ class ReelsSessionAndFixesTest {
         assertTrue(
             "reels.js must pick video by visible area and ignore header/applink links",
             reelsJs.contains("visibleHeight + playingBonus") &&
-                reelsJs.contains("applink.instagram.com")
+                reelsJs.contains("applink.instagram.com") &&
+                reelsJs.contains("a[href$=\"/reels/\"][role=\"link\"]") &&
+                reelsJs.contains("div.x1xmf6yo [dir=\"auto\"]") &&
+                reelsJs.contains("extractVisibleCaptionText")
         )
         assertTrue(
+            "focusgram_content.js must extract author from /username/reels/ and reject UI chrome captions",
+            fgContent.contains("function extractReelAuthorFromCard(") &&
+                fgContent.contains("function isNonCaptionChromeText(") &&
+                fgContent.contains("function getMetaTagReelInfo(") &&
+                fgContent.contains("div.x1xmf6yo [dir=\"auto\"]") &&
+                fgContent.contains("function extractVisibleCaptionText(")
+        )
+
+        val tempDir = java.nio.file.Files.createTempDirectory("reel_history_sanitize").toFile()
+        try {
+            val history = com.ujwal.focusgram.features.history.ReelHistory(java.io.File(tempDir, "reel_history.json"))
+            history.onWatched("DhqjUSaT_Ak", "#gaming", "Likes")
+            history.onWatched("DhkHLYyMaF9", "valid_creator", "See details")
+            history.onWatched("DhTestMore1", "whatif.physics", "Nobody has ever been inside Uranus.… more")
+            val items = history.items.value
+            assertEquals("", items.first { it.code == "DhqjUSaT_Ak" }.author)
+            assertEquals("", items.first { it.code == "DhqjUSaT_Ak" }.caption)
+            assertEquals("valid_creator", items.first { it.code == "DhkHLYyMaF9" }.author)
+            assertEquals("", items.first { it.code == "DhkHLYyMaF9" }.caption)
+            assertEquals("whatif.physics", items.first { it.code == "DhTestMore1" }.author)
+            assertEquals("Nobody has ever been inside Uranus.", items.first { it.code == "DhTestMore1" }.caption)
+        } finally {
+            tempDir.deleteRecursively()
+        }
+        assertTrue(
             "reels.js must reject oversized multi-reel cards and ignore stuck URL changes for the same visible video",
-            reelsJs.contains("card.scrollHeight > window.innerHeight * 1.45") &&
+            reelsJs.contains("c.scrollHeight > vh * 1.65") &&
                 reelsJs.contains("activeVideo === lastVideoEl") &&
                 reelsJs.contains("hasVisibleCodeCard(code)")
         )

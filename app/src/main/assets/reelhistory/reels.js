@@ -33,9 +33,14 @@ const CODE_RE = /^[A-Za-z0-9_.-]{3,}$/;
       function harvest(obj, depth) {
         if (!obj || typeof obj !== 'object' || depth > 14) return;
         if (Array.isArray(obj)) { for (const x of obj) harvest(x, depth + 1); return; }
-        if (typeof obj.code === 'string' && CODE_RE.test(obj.code)) {
-          const cap = obj.caption && typeof obj.caption.text === 'string' ? obj.caption.text : '';
-          const author = obj.user && typeof obj.user.username === 'string' ? obj.user.username : '';
+        const code = obj.code || obj.shortcode;
+        if (typeof code === 'string' && CODE_RE.test(code)) {
+          let cap = '';
+          if (typeof obj.caption === 'string') cap = obj.caption;
+          else if (obj.caption && typeof obj.caption.text === 'string') cap = obj.caption.text;
+          else if (obj.edge_media_to_caption?.edges?.[0]?.node?.text) cap = obj.edge_media_to_caption.edges[0].node.text;
+          const author = (obj.user && typeof obj.user.username === 'string' ? obj.user.username : '') ||
+                         (obj.owner && typeof obj.owner.username === 'string' ? obj.owner.username : '');
           
           let videoUrl = '';
           if (Array.isArray(obj.video_versions) && obj.video_versions.length > 0) {
@@ -47,8 +52,8 @@ const CODE_RE = /^[A-Za-z0-9_.-]{3,}$/;
           }
 
           if (videoUrl || imageUrl) {
-            window.__fg_media_cache.set(obj.code, {
-              code: obj.code,
+            window.__fg_media_cache.set(code, {
+              code: code,
               videoUrl: videoUrl,
               imageUrl: imageUrl,
               isVideo: !!videoUrl,
@@ -62,7 +67,7 @@ const CODE_RE = /^[A-Za-z0-9_.-]{3,}$/;
 
           if (author) {
             window.dispatchEvent(new CustomEvent('fg-api-reel', {
-              detail: { code: obj.code, author: author, caption: cap.slice(0, 300) }
+              detail: { code: code, author: author, caption: cap.slice(0, 300) }
             }));
           }
         }
@@ -70,7 +75,19 @@ const CODE_RE = /^[A-Za-z0-9_.-]{3,}$/;
       }
 
       function remember(text) {
-        try { harvest(JSON.parse(text), 0); } catch (_) {}
+        if (typeof text !== 'string') return;
+        const clean = text.replace(/^for\s*\(\s*;\s*;\s*\)\s*;\s*/, '').trim();
+        if (!clean) return;
+        try {
+          harvest(JSON.parse(clean), 0);
+          return;
+        } catch (_) {}
+        const parts = clean.split('\n');
+        for (let i = 0; i < parts.length; i++) {
+          const p = parts[i].trim();
+          if (!p || !p.startsWith('{')) continue;
+          try { harvest(JSON.parse(p), 0); } catch (_) {}
+        }
       }
 
       window.__fg_fetch_post_media = async function(shortcode) {
@@ -215,67 +232,130 @@ function fromHead(code) {
   return author || caption ? { author, caption } : null;
 }
 
-// Resolve metadata from active DOM card, cached API responses, and head tags.
+const RESERVED_AUTHOR_SEGMENTS = new Set([
+  'home', 'explore', 'reels', 'reel', 'direct', 'stories', 'p',
+  'accounts', 'legal', 'about', 'audio', 'tags', 'hashtags', 'videos', 'clips', 'instagram'
+]);
+
+function sanitizeAuthorText(raw) {
+  const clean = String(raw || '').trim().replace(/^@+/, '');
+  if (!clean || clean.startsWith('#') || /\s/.test(clean)) return '';
+  if (RESERVED_AUTHOR_SEGMENTS.has(clean.toLowerCase())) return '';
+  return clean;
+}
+
+function isNonCaptionText(raw, author) {
+  const txt = String(raw || '').trim();
+  if (txt.length < 2) return true;
+  const lower = txt.toLowerCase();
+  if (author && (lower === author.toLowerCase() || lower === '@' + author.toLowerCase())) return true;
+  if (/^(?:follow|following|requested|watch\s+more|view\s+profile|sign\s+up|install\s+now|learn\s+more|shop\s+now|see\s+details|view\s+insights|boost\s+reel|more|[….]+\s*more)$/i.test(lower)) return true;
+  if (lower.includes('original audio') || lower.startsWith('liked by ') || lower.startsWith('verified')) return true;
+  if (/^\d+[\d,.]*\s*[KkMmBb]?$/.test(txt)) return true;
+  if (/^(?:like|likes|comment|comments|share|shares|save|remix|send|audio|music|tagged|ad|sponsored|paid\s+partnership)$/i.test(lower)) return true;
+  return false;
+}
+
+function extractVisibleCaptionText(el) {
+  if (!el) return '';
+  let txt = '';
+  if (typeof el.cloneNode === 'function' && el.querySelector && el.querySelector('[aria-hidden="true"]')) {
+    const clone = el.cloneNode(true);
+    clone.querySelectorAll('[aria-hidden="true"]').forEach((hidden) => hidden.remove());
+    txt = clone.textContent || '';
+  } else {
+    txt = el.textContent || '';
+  }
+  return txt.replace(/\s*(?:…|\.\.\.)\s*more\s*$/i, '').replace(/\s+/g, ' ').trim();
+}
+
+// Resolve metadata from harvested API responses, visible active card, and matching head tags.
 function lookup(code) {
   const a = apiMeta.get(code) || {};
-  let author = a.author || '';
-  let caption = a.caption || '';
+  let author = sanitizeAuthorText(a.author || '');
+  let caption = isNonCaptionText(a.caption || '', author) ? '' : String(a.caption || '').slice(0, 300);
 
   if (!author || !caption) {
-    const videos = Array.from(document.querySelectorAll('video'));
-    for (const v of videos) {
-      let card = v.closest('article, section, div[role="presentation"]') || v.parentElement;
-      while (card && card !== document.body && card !== document.documentElement) {
-        if (card.tagName === 'ARTICLE' || card.tagName === 'SECTION') break;
-        const r = card.getBoundingClientRect();
-        if (r.height > window.innerHeight * 0.5) break;
-        card = card.parentElement;
+    const activeVideo = getVisibleActiveVideo();
+    let targetCard = null;
+
+    if (code) {
+      const codeLinks = document.querySelectorAll('a[href*="/reel/' + code + '"], a[href*="/reels/' + code + '"], a[href*="/p/' + code + '"]');
+      for (let i = 0; i < codeLinks.length; i++) {
+        if (codeLinks[i].closest('header, nav, [role="navigation"], [role="banner"]')) continue;
+        const href = (codeLinks[i].getAttribute('href') || '').toLowerCase();
+        if (href.includes('applink.instagram.com')) continue;
+        targetCard = codeLinks[i].closest('article, [data-fg-reel-card]') || codeLinks[i].parentElement;
+        if (targetCard) break;
       }
-      if (!card) continue;
-      const link = card.querySelector('a[href*="/reel/"], a[href*="/p/"], a[href*="/reels/"]');
-      const isMatch = (link && link.href && link.href.includes(code)) || (!v.paused && v.getBoundingClientRect().height > 200);
-      if (isMatch) {
-        if (!author) {
-          const aEl = card.querySelector('header a[role="link"], a[role="link"][href^="/"]:not([href*="/audio/"]):not([href*="/reel"]), header h2, header h3');
-          if (aEl) author = aEl.textContent.trim().replace(/^@/, '');
+    }
+
+    if (!targetCard && activeVideo) {
+      const vh = window.innerHeight || 800;
+      let c = activeVideo.closest('article, [data-fg-reel-card]');
+      if (!c || c.querySelectorAll('video').length > 1 || c.hasAttribute('data-fg-reel-scroller') || c.hasAttribute('data-fg-reel-deck') || c.scrollHeight > vh * 1.65) {
+        c = activeVideo.parentElement;
+        let best = null;
+        while (c && c !== document.body && c !== document.documentElement && c.tagName !== 'MAIN') {
+          if (c.querySelectorAll('video').length > 1 || c.hasAttribute('data-fg-reel-scroller') || c.hasAttribute('data-fg-reel-deck') || c.scrollHeight > vh * 1.65) {
+            break;
+          }
+          if (c.querySelector('a[href$="/reels/"], a[href*="/audio/"], div.x1xmf6yo')) {
+            best = c;
+          }
+          c = c.parentElement;
         }
-        if (!caption) {
-          const textCandidates = Array.from(card.querySelectorAll('h1, h2, span[dir="auto"], div[dir="auto"]'));
+        c = best;
+      }
+      targetCard = c || activeVideo.parentElement;
+    }
+
+    if (targetCard && targetCard.querySelectorAll('video').length <= 1 && !targetCard.hasAttribute('data-fg-reel-scroller')) {
+      if (!author) {
+        const authorLinks = targetCard.querySelectorAll('a[href$="/reels/"][role="link"], a[href$="/reels/"], a[href*="/reels/"]:has(img), header a[href^="/"], a[href^="/"]:has(img)');
+        for (let i = 0; i < authorLinks.length; i++) {
+          if (authorLinks[i].closest('header, nav, [role="navigation"], [role="banner"]')) continue;
+          const href = (authorLinks[i].getAttribute('href') || '').trim();
+          if (!href || href.includes('applink.instagram.com') || href.includes('/audio/') || href.includes('/explore/') || href.includes('/tags/')) continue;
+          const seg = href.replace(/^\/+|\/+$/g, '').split('/')[0];
+          const cand = sanitizeAuthorText(seg);
+          if (cand) {
+            author = cand;
+            break;
+          }
+        }
+      }
+      if (!caption) {
+        const tiers = [
+          Array.from(targetCard.querySelectorAll('div.x1xmf6yo [dir="auto"], div.x1xmf6yo > span, div.x1xmf6yo')),
+          Array.from(targetCard.querySelectorAll('h1, h2, span[dir="auto"], div[dir="auto"]'))
+        ];
+        for (const textCandidates of tiers) {
           for (const el of textCandidates) {
-            if (el.closest('a[href*="/audio/"]') || 
-                el.closest('header') || 
-                el.closest('button') || 
-                el.closest('[role="button"]') ||
-                el.closest('a[role="link"]')) {
-              continue;
-            }
-            const txt = (el.textContent || '').trim();
-            const lower = txt.toLowerCase();
-            if (txt.length >= 2 && 
-                txt !== author && 
-                !lower.includes('follow') && 
-                !lower.startsWith('liked by') && 
-                !/^\d+[\d,.]*[KkMm]?$/.test(txt) &&
-                !lower.includes('original audio') &&
-                !['ad', 'sponsored'].includes(lower)) {
+            if (el.closest('a[href*="/audio/"], a[href$="/reels/"], header, nav, [role="navigation"], [role="banner"], [data-fg-reel-actions], [aria-hidden="true"]')) continue;
+            if (el.querySelector && el.querySelector('video, a[href$="/reels/"]')) continue;
+            const btnParent = el.closest('button, [role="button"]');
+            if (btnParent && (btnParent.tagName === 'BUTTON' || btnParent.querySelector('svg[aria-label], svg'))) continue;
+            const txt = extractVisibleCaptionText(el);
+            if (!isNonCaptionText(txt, author)) {
               caption = txt.slice(0, 300);
               break;
             }
           }
+          if (caption) break;
         }
-        if (author || caption) break;
       }
     }
   }
 
   if (!author || !caption) {
     const h = fromHead(code) || {};
-    if (!author) author = h.author || '';
-    if (!caption) caption = h.caption || '';
+    if (!author) author = sanitizeAuthorText(h.author || '');
+    if (!caption && h.caption && !isNonCaptionText(h.caption, author)) caption = h.caption;
   }
 
   if (!author && code.startsWith('reel_')) {
-    author = code.replace(/^reel_/, '');
+    author = sanitizeAuthorText(code.replace(/^reel_/, ''));
   }
   return { author: author || '', caption: caption || '' };
 }

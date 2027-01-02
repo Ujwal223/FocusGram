@@ -27,11 +27,15 @@ class GeckoRuntimeManager private constructor(context: Context) {
             .antiTracking(ContentBlocking.AntiTracking.DEFAULT)
             .strictSocialTrackingProtection(false)
             .cookieBehavior(ContentBlocking.CookieBehavior.ACCEPT_FIRST_PARTY_AND_ISOLATE_OTHERS)
+            .safeBrowsing(ContentBlocking.SafeBrowsing.NONE)
+            .safeBrowsingRealTimeEnabled(false)
+            .safeBrowsingGlobalCacheEnabled(false)
             .queryParameterStrippingEnabled(false)
             .queryParameterStrippingPrivateBrowsingEnabled(false)
             .build()
 
-        val runtimeSettings = GeckoRuntimeSettings.Builder()
+        val privacyConfigPath = ensureGeckoPrivacyConfigFile(appContext)
+        val runtimeSettingsBuilder = GeckoRuntimeSettings.Builder()
             .javaScriptEnabled(true)
             .aboutConfigEnabled(false)
             .extensionsProcessEnabled(true)
@@ -43,7 +47,10 @@ class GeckoRuntimeManager private constructor(context: Context) {
             .consoleOutput(com.ujwal.focusgram.BuildConfig.DEBUG)
             .contentBlocking(contentBlockingSettings)
             .preferredColorScheme(GeckoRuntimeSettings.COLOR_SCHEME_SYSTEM)
-            .build()
+        if (privacyConfigPath != null) {
+            runtimeSettingsBuilder.configFilePath(privacyConfigPath)
+        }
+        val runtimeSettings = runtimeSettingsBuilder.build()
 
         Log.i(TAG, "Initializing Mozilla GeckoRuntime with strict privacy & WebExtension runtime...")
         runtime = GeckoRuntime.create(appContext, runtimeSettings)
@@ -75,6 +82,30 @@ class GeckoRuntimeManager private constructor(context: Context) {
                 },
                 { e -> Log.e(TAG, "Reel history WebExtension installation failed", e) }
             )
+    }
+
+    private fun ensureGeckoPrivacyConfigFile(appContext: Context): String? {
+        return try {
+            val configFile = java.io.File(appContext.filesDir, "geckoview-privacy-config.yaml")
+            val content = """
+                prefs:
+                  toolkit.telemetry.enabled: false
+                  toolkit.telemetry.unified: false
+                  toolkit.telemetry.server: ""
+                  datareporting.healthreport.uploadEnabled: false
+                  datareporting.policy.dataSubmissionEnabled: false
+                  browser.safebrowsing.malware.enabled: false
+                  browser.safebrowsing.phishing.enabled: false
+                  browser.safebrowsing.downloads.enabled: false
+            """.trimIndent()
+            if (!configFile.exists() || configFile.readText() != content) {
+                configFile.writeText(content)
+            }
+            configFile.absolutePath
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed writing GeckoView privacy config: ${e.message}")
+            null
+        }
     }
 
     companion object {

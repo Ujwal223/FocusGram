@@ -12,8 +12,10 @@
   <li><b>Autoplay Blocker:</b> Stops video feeds from playing automatically so you choose what to watch.</li>
   <li><b>Privacy &amp; App Lock:</b> Protect the app or lock individual direct message conversations using PIN or Biometric / Fingerprint authentication.</li>
   <li><b>Link Sanitizer:</b> Automatically strips tracking parameters (like <code>fbclid</code> and <code>igsh</code>) before opening or sharing links.</li>
-  <li><b>On-Device Privacy &amp; Ad-Free:</b> Zero FocusGram telemetry, analytics, tracking, or ad SDKs. Preferences, screen time, and watch history stay on your device.</li>
+  <li><b>On-Device Privacy &amp; Ad-Free:</b> Zero FocusGram telemetry, analytics, tracking, or ad SDKs. Preferences, screen time, and watch history stay on your device. On startup, FocusGram checks a static notice file (<code>popup.json</code>) on <code>raw.githubusercontent.com</code> for maintainer announcements, which can be disabled in Settings.</li>
 </ul>
+
+<p><b>Website:</b> <a href="https://focusgram.pages.dev">https://focusgram.pages.dev</a></p>
 
 <p><b>Permissions:</b></p>
 <ul>

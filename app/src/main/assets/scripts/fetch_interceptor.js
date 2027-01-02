@@ -555,17 +555,26 @@
                 return response;
             }
 
+            let rawText = '';
+            try {
+                rawText = await cloned.text();
+            } catch (_) {
+                return response;
+            }
+            const cleanText = rawText.replace(/^for\s*\(\s*;\s*;\s*\)\s*;\s*/, '').trim();
+            if (!cleanText) return response;
+
             let data;
             try {
-                data = await cloned.json();
+                data = JSON.parse(cleanText);
             } catch (_) {
-                try {
-                    let text = await cloned.text();
-                    text = text.replace(/^for\s*\(\s*;\s*;\s*\)\s*;\s*/, '');
-                    data = JSON.parse(text);
-                } catch (e) {
-                    return response;
+                const chunks = cleanText.split('\n');
+                for (let c = 0; c < chunks.length; c++) {
+                    const part = chunks[c].trim();
+                    if (!part || !part.startsWith('{')) continue;
+                    try { harvestMediaFromData(JSON.parse(part)); } catch (_) {}
                 }
+                return response;
             }
 
             harvestMediaFromData(data);

@@ -40,31 +40,40 @@
 
 ## The Problem & The Solution
 
-<p align="center">
-  <img src="assets/images/app-demo.png" alt="FocusGram App Demo" width="100%" />
-</p>
+**The Problem:** Instagram is built to trap your attention with *autoplay videos*, *endless feeds*, and *nonstop recommendations*, even when you just want to reply to DMs, check stories, or share a photo.
 
-Instagram is designed to hook your attention with autoplay videos, endless feeds, and nonstop recommendations. Most people do not want to quit Instagram entirely. You just want to chat with friends, check stories, and share photos without losing hours down an endless Reels rabbit hole.
-
-FocusGram fixes this without modifying Instagram's app or using private APIs. It loads the clean mobile web version of Instagram inside a private, secure browser with a built-in content and ad blocker. Ads get blocked, distractions stay hidden, and healthy timers keep you in control. Everything runs directly on your device, so your data and login stay completely private.
+**The Solution:** FocusGram loads Instagram's mobile web app inside a **sandboxed, private browser** with a built-in content engine (<ins>no modded APKs, no private APIs</ins>). **Ads are blocked**, **distractions stay hidden**, and **strict timers** keep you in control, all **on-device**.
 
 ---
 
-## FocusGram vs Official Instagram
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/images/difference-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/images/difference-light.png" />
+    <img alt="FocusGram vs Official Instagram comparison table: Ads & Sponsored Content: Official Instagram shows ads everywhere in feeds and stories vs FocusGram blocks them via Content Engine; Reels: Endless scroll trap vs Blocked or timed (1-30 min); Feed & Explore: Constant recommendations vs Blur or hide until tapped; Video Autoplay: Plays automatically vs Tap-to-play only; Screen Time Limits: Basic reminders vs Strict daily limits & insights; Mindfulness Gates: None vs Reflection pause, cooldown, or challenge; App & Chat Lock: None vs PIN / Biometric lock; Link Tracking: Appends igsh, fbclid vs Stripped before opening/sharing; DM File Sharing: Standard media vs Docs, fonts, ebooks, code & more; Follow Insights: None vs Tracked-account history; Data Privacy: Telemetry & tracking vs Zero FocusGram telemetry, on-device." src="assets/images/difference-dark.png" width="760" />
+  </picture>
+</p>
 
-| Feature | Official Instagram | FocusGram |
-| :--- | :--- | :--- |
-| **Ads & Sponsored Content** | Everywhere in feeds & stories | Blocked (Content Engine) |
-| **Reels** | Endless scroll trap | Blocked or timed (1–30 min) |
-| **Feed & Explore** | Constant recommendations | Blur or hide until tapped |
-| **Video Autoplay** | Plays automatically | Tap-to-play only |
-| **Screen Time Limits** | Basic reminders | Strict daily limits & insights |
-| **Mindfulness Gates** | None | Reflection pause, cooldown, or challenge |
-| **App & Chat Lock** | None | PIN / Biometric lock |
-| **Link Tracking** | Appends `igsh`, `fbclid` | Stripped before opening/sharing |
-| **DM File Sharing** | Standard media | Docs, fonts, ebooks, code & more |
-| **Follow Insights** | None | Tracked-account history |
-| **Data Privacy** | Telemetry & tracking | Zero FocusGram telemetry; on-device |
+---
+
+## Screenshots
+
+<p align="center">
+  <table>
+    <tr>
+      <td align="center"><img src="assets/images/screens/home-clean.png" alt="FocusGram Clean Home Feed screenshot showing ad-free Instagram browsing with hidden distractions and minimal navigation" width="200" /><br /><sub><b>Clean Home Feed</b></sub></td>
+      <td align="center"><img src="assets/images/screens/set-intention.png" alt="FocusGram Set Intention screen prompting the user to choose a timed session duration before entering Instagram" width="200" /><br /><sub><b>Set Intention</b></sub></td>
+      <td align="center"><img src="assets/images/screens/breathe-gate.png" alt="FocusGram Breath Gate mindfulness pause screen requiring a short breathing countdown before opening Instagram" width="200" /><br /><sub><b>Breath Gate</b></sub></td>
+      <td align="center"><img src="assets/images/screens/effort-gate.png" alt="FocusGram Effort Friction Gate requiring a deliberate typing challenge before bypassing focus restrictions" width="200" /><br /><sub><b>Effort Gate</b></sub></td>
+    </tr>
+    <tr>
+      <td align="center"><img src="assets/images/screens/focus-mode.png" alt="FocusGram Focus Mode screenshot showing distraction-free settings with Reels, Explore, and autoplay controls" width="200" /><br /><sub><b>Focus Mode</b></sub></td>
+      <td align="center"><img src="assets/images/screens/grayscale-mode.png" alt="FocusGram Grayscale Mode screenshot showing Instagram rendered in monochrome to reduce visual overstimulation" width="200" /><br /><sub><b>Grayscale Mode</b></sub></td>
+      <td align="center"><img src="assets/images/screens/screen-time.png" alt="FocusGram Screen Time Insights screen displaying local on-device daily usage stats and session limits" width="200" /><br /><sub><b>Screen Time</b></sub></td>
+      <td align="center"><img src="assets/images/screens/app-lock.png" alt="FocusGram App Lock screen showing local PIN and biometric fingerprint authentication protecting the app" width="200" /><br /><sub><b>App Lock</b></sub></td>
+    </tr>
+  </table>
+</p>
 
 ---
 

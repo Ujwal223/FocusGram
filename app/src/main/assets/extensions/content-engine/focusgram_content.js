@@ -2020,17 +2020,29 @@
                         const contentType = response.headers.get('content-type') || '';
                         if (contentType.includes('json') || contentType.includes('javascript')) {
                             const cloned = response.clone();
-                            let data;
+                            let rawText = '';
                             try {
-                                data = await cloned.json();
+                                rawText = await cloned.text();
                             } catch (_) {
-                                try {
-                                    let text = await cloned.text();
-                                    text = text.replace(/^for\s*\(\s*;\s*;\s*\)\s*;\s*/, '');
-                                    data = JSON.parse(text);
-                                } catch (e) {
-                                    return response;
+                                return response;
+                            }
+                            const cleanText = rawText.replace(/^for\s*\(\s*;\s*;\s*\)\s*;\s*/, '').trim();
+                            if (!cleanText) return response;
+
+                            let data = null;
+                            try {
+                                data = JSON.parse(cleanText);
+                            } catch (_) {
+                                // Relay streaming responses often emit newline-delimited JSON chunks.
+                                const chunks = cleanText.split('\n');
+                                for (let c = 0; c < chunks.length; c++) {
+                                    const part = chunks[c].trim();
+                                    if (!part || !part.startsWith('{')) continue;
+                                    try {
+                                        walkAndFilter(JSON.parse(part));
+                                    } catch (_) {}
                                 }
+                                return response;
                             }
 
                             let directModified = false;
@@ -3276,6 +3288,132 @@
         return false;
     }
 
+    const RESERVED_PATH_SEGMENTS = new Set([
+        'home', 'explore', 'reels', 'reel', 'direct', 'stories', 'p',
+        'accounts', 'legal', 'about', 'audio', 'tags', 'hashtags', 'videos', 'clips', 'instagram'
+    ]);
+
+    function sanitizeAuthorCandidate(raw) {
+        const clean = String(raw || '').trim().replace(/^@+/, '');
+        if (!clean || clean.startsWith('#') || /\s/.test(clean)) return '';
+        if (RESERVED_PATH_SEGMENTS.has(clean.toLowerCase())) return '';
+        return clean;
+    }
+
+    function isNonCaptionChromeText(raw, author) {
+        const txt = String(raw || '').trim();
+        if (txt.length < 2) return true;
+        const lower = txt.toLowerCase();
+        if (author && (lower === author.toLowerCase() || lower === '@' + author.toLowerCase())) return true;
+        if (/^(?:follow|following|requested|watch\s+more|view\s+profile|sign\s+up|install\s+now|learn\s+more|shop\s+now|see\s+details|view\s+insights|boost\s+reel|more|[….]+\s*more)$/i.test(lower)) return true;
+        if (lower === 'original audio' || lower.includes('· original audio')) return true;
+        if (/^\d+[\d,.]*\s*[KkMmBb]?$/.test(txt)) return true;
+        if (lower.startsWith('liked by ') || lower.startsWith('verified')) return true;
+        if (/^(?:ad|sponsored|paid\s+partnership)$/i.test(lower)) return true;
+        if (/^(?:like|likes|comment|comments|share|shares|save|remix|send|audio|music|tagged|explore|reels|reel)$/i.test(lower)) return true;
+        return false;
+    }
+
+    function extractVisibleCaptionText(el) {
+        if (!el) return '';
+        let txt = '';
+        if (typeof el.cloneNode === 'function' && el.querySelector && el.querySelector('[aria-hidden="true"]')) {
+            const clone = el.cloneNode(true);
+            clone.querySelectorAll('[aria-hidden="true"]').forEach(hidden => hidden.remove());
+            txt = clone.textContent || '';
+        } else {
+            txt = el.textContent || '';
+        }
+        return txt.replace(/\s*(?:…|\.\.\.)\s*more\s*$/i, '').replace(/\s+/g, ' ').trim();
+    }
+
+    function extractReelAuthorFromCard(card) {
+        if (!card || typeof card.querySelectorAll !== 'function') return '';
+        const priorityLinks = card.querySelectorAll('a[href$="/reels/"][role="link"], a[href$="/reels/"], a[href*="/reels/"]:has(img), header a[href^="/"], a[href^="/"]:has(img[alt*="profile" i]), a[href^="/"]:has(img)');
+        for (let i = 0; i < priorityLinks.length; i++) {
+            const link = priorityLinks[i];
+            if (link.closest('header, nav, [role="navigation"], [role="banner"]')) continue;
+            const href = (link.getAttribute('href') || '').trim();
+            if (!href || href.includes('applink.instagram.com') || href.includes('/audio/') || href.includes('/explore/') || href.includes('/tags/')) continue;
+            const seg = href.replace(/^\/+|\/+$/g, '').split('/')[0];
+            const author = sanitizeAuthorCandidate(seg);
+            if (author) return author;
+        }
+        const links = card.querySelectorAll('a[href^="/"]:not([href*="/audio/"]):not([href*="/explore/"]):not([href*="/tags/"]):not([href*="/p/"])');
+        for (let i = 0; i < links.length; i++) {
+            if (links[i].closest('header, nav, [role="navigation"], [role="banner"]')) continue;
+            const href = (links[i].getAttribute('href') || '').trim();
+            if (href.startsWith('/reel/') || href.startsWith('/reels/')) continue;
+            const seg = href.replace(/^\/+|\/+$/g, '').split('/')[0];
+            const author = sanitizeAuthorCandidate(seg);
+            if (author) return author;
+        }
+        return '';
+    }
+
+    function extractReelCaptionFromCard(card, author) {
+        if (!card || typeof card.querySelectorAll !== 'function') return '';
+        const tiers = [
+            card.querySelectorAll('div.x1xmf6yo [dir="auto"], div.x1xmf6yo > span, div.x1xmf6yo'),
+            card.querySelectorAll('h1, h2, span[dir="auto"], div[dir="auto"], p, span')
+        ];
+        const cleanAuthor = author ? author.toLowerCase().replace(/^@/, '') : '';
+        for (let t = 0; t < tiers.length; t++) {
+            const candidates = tiers[t];
+            for (let i = 0; i < candidates.length; i++) {
+                const el = candidates[i];
+                if (el.closest('a[href*="/audio/"], a[href$="/reels/"], header, nav, [role="navigation"], [role="banner"], [data-fg-reel-actions], [aria-hidden="true"]')) continue;
+                if (el.querySelector && el.querySelector('video, a[href$="/reels/"]')) continue;
+                const btnParent = el.closest('button, [role="button"]');
+                if (btnParent && (btnParent.tagName === 'BUTTON' || btnParent.querySelector('svg[aria-label], svg'))) continue;
+
+                let txt = extractVisibleCaptionText(el);
+                if (!txt || txt.length < 2) continue;
+                if (cleanAuthor) {
+                    if (txt.toLowerCase().startsWith(cleanAuthor)) {
+                        txt = txt.slice(cleanAuthor.length).trim().replace(/^[:\-–—\s]+/, '').trim();
+                    } else if (txt.toLowerCase().startsWith('@' + cleanAuthor)) {
+                        txt = txt.slice(cleanAuthor.length + 1).trim().replace(/^[:\-–—\s]+/, '').trim();
+                    }
+                }
+                if (isNonCaptionChromeText(txt, author)) continue;
+                return txt.slice(0, 300);
+            }
+        }
+        return '';
+    }
+
+    function getMetaTagReelInfo(code) {
+        if (!code) return { author: '', caption: '' };
+        try {
+            const canon = document.querySelector('link[rel="canonical"]')?.getAttribute('href') || '';
+            const ogUrl = document.querySelector('meta[property="og:url"]')?.getAttribute('content') || '';
+            if (!canon.includes(code) && !ogUrl.includes(code)) {
+                return { author: '', caption: '' };
+            }
+            let author = '';
+            let caption = '';
+            const metaDesc = document.querySelector('meta[property="og:description"], meta[name="description"]');
+            if (metaDesc && metaDesc.content) {
+                const m = metaDesc.content.match(/-\s*([A-Za-z0-9._]+)\s+on\s+[^:]+:\s*["“](.*?)["”]/s);
+                if (m) {
+                    author = sanitizeAuthorCandidate(m[1]);
+                    if (m[2] && !isNonCaptionChromeText(m[2], author)) caption = m[2].trim().slice(0, 300);
+                }
+            }
+            if ((!author || !caption) && document.title) {
+                const m = document.title.match(/^([^:]+?)\s+on\s+Instagram:\s*["“](.*?)["”]/s);
+                if (m) {
+                    if (!author) author = sanitizeAuthorCandidate(m[1]);
+                    if (!caption && m[2] && !isNonCaptionChromeText(m[2], author)) caption = m[2].trim().slice(0, 300);
+                }
+            }
+            return { author, caption };
+        } catch (_) {
+            return { author: '', caption: '' };
+        }
+    }
+
     function findReelCardForVideo(v) {
         if (!v) return null;
         const vh = window.innerHeight || 800;
@@ -3451,11 +3589,11 @@
         let author = '';
         let caption = '';
 
-        // Source 1: Check memory cache from previous events
+        // Source 1: Check memory cache from previous API events
         if (code && harvestedReels.has(code)) {
             const h = harvestedReels.get(code);
-            if (h.author) author = h.author;
-            if (h.caption) caption = h.caption.slice(0, 300);
+            if (h.author && !String(h.author).startsWith('#')) author = h.author;
+            if (h.caption && !isNonCaptionChromeText(h.caption, author)) caption = h.caption.slice(0, 300);
         }
 
         // Source 2: Check hidden DOM cache element (#fg-meta-cache)
@@ -3464,109 +3602,25 @@
             if (cacheEl && cacheEl.hasAttribute('data-reel-' + code)) {
                 try {
                     const cached = JSON.parse(cacheEl.getAttribute('data-reel-' + code));
-                    if (!author && cached.author) author = cached.author;
-                    if (!caption && cached.caption) caption = cached.caption.slice(0, 300);
+                    if (!author && cached.author && !String(cached.author).startsWith('#')) author = cached.author;
+                    if (!caption && cached.caption && !isNonCaptionChromeText(cached.caption, author)) caption = cached.caption.slice(0, 300);
                 } catch (_) {}
             }
         }
 
-        // Source 3: Check meta tags (OG description & meta description)
-        if (!caption || !author) {
-            const metaDesc = document.querySelector('meta[property="og:description"], meta[name="description"]');
-            if (metaDesc && metaDesc.content) {
-                const m = metaDesc.content.match(/-\s*([A-Za-z0-9._]+)\s+on\s+[^:]+:\s*["“](.*?)["”]/s);
-                if (m) {
-                    if (!author && m[1]) author = m[1].trim();
-                    if (!caption && m[2]) caption = m[2].trim().slice(0, 300);
-                }
-            }
-        }
-
-        // Source 4: Check document.title ("Author on Instagram: \"Caption\"")
-        if (!caption || !author) {
-            if (document.title) {
-                const m = document.title.match(/^([^:]+?)\s+on\s+Instagram:\s*["“](.*?)["”]/s);
-                if (m) {
-                    if (!author && m[1]) author = m[1].trim();
-                    if (!caption && m[2]) caption = m[2].trim().slice(0, 300);
-                }
-            }
-        }
-
-        // Source 5: Extract Author from activeCard DOM
+        // Source 3: Extract Author and Caption from the visible activeCard DOM before stale head tags
         if (!author && activeCard) {
-            const avatarLink = activeCard.querySelector('header a:has(img), a[href^="/"]:has(img[alt*="profile" i]), a[href^="/"]:has(img)');
-            if (avatarLink) {
-                const href = (avatarLink.getAttribute('href') || '').replace(/^\/+|\/+$/g, '').split('/')[0];
-                if (href && !['home', 'explore', 'reels', 'reel', 'direct', 'stories', 'accounts', 'legal', 'about', 'audio'].includes(href.toLowerCase())) {
-                    author = href;
-                }
-            }
-            if (!author) {
-                const headerLink = activeCard.querySelector('header a[href^="/"], [role="region"] header a[href^="/"]');
-                if (headerLink) {
-                    const href = (headerLink.getAttribute('href') || '').replace(/^\/+|\/+$/g, '').split('/')[0];
-                    if (href && !['home', 'explore', 'reels', 'reel', 'direct', 'stories', 'accounts', 'legal', 'about', 'audio'].includes(href.toLowerCase())) {
-                        author = href;
-                    }
-                    if (!author) {
-                        const text = (headerLink.textContent || '').trim().replace(/^@/, '');
-                        if (text && !['home', 'explore', 'reels', 'direct', 'instagram'].includes(text.toLowerCase())) {
-                            author = text;
-                        }
-                    }
-                }
-            }
-            if (!author) {
-                const links = Array.from(activeCard.querySelectorAll('a[href^="/"]:not([href*="/audio/"]):not([href*="/reel/"]):not([href*="/reels/"]):not([href*="/explore/"]):not([href*="/tags/"])'));
-                for (const a of links) {
-                    if (a.closest('a[href*="/audio/"]')) continue;
-                    const rawHref = (a.getAttribute('href') || '').replace(/^\/+|\/+$/g, '').split('/')[0];
-                    const lower = rawHref.toLowerCase();
-                    if (rawHref && !['home', 'explore', 'reels', 'reel', 'direct', 'stories', 'p', 'accounts', 'legal', 'about', 'audio'].includes(lower)) {
-                        author = rawHref;
-                        break;
-                    }
-                }
-            }
+            author = extractReelAuthorFromCard(activeCard);
+        }
+        if (!caption && activeCard) {
+            caption = extractReelCaptionFromCard(activeCard, author);
         }
 
-        // Source 6: Extract Caption from activeCard DOM
-        if (!caption && activeCard) {
-            const candidates = Array.from(activeCard.querySelectorAll('h1, h2, span[dir="auto"], div[dir="auto"], p, span'));
-            for (const el of candidates) {
-                if (el.closest('a[href*="/audio/"]')) continue;
-
-                let txt = (el.textContent || '').trim();
-                if (!txt || txt.length < 2) continue;
-
-                // Strip author username if prepended at start of caption
-                if (author) {
-                    const cleanAuthor = author.toLowerCase().replace(/^@/, '');
-                    if (txt.toLowerCase().startsWith(cleanAuthor)) {
-                        txt = txt.slice(cleanAuthor.length).trim().replace(/^[:\-–—\s]+/, '').trim();
-                    } else if (txt.toLowerCase().startsWith('@' + cleanAuthor)) {
-                        txt = txt.slice(cleanAuthor.length + 1).trim().replace(/^[:\-–—\s]+/, '').trim();
-                    }
-                }
-
-                const lower = txt.toLowerCase();
-                if (txt.length < 2) continue;
-
-                // Ignore if text is purely the author name
-                if (author && (lower === author.toLowerCase() || lower === '@' + author.toLowerCase())) continue;
-
-                // Ignore action buttons, counts, and UI badges
-                if (/^(?:follow|following|requested|watch\s+more|view\s+profile|sign\s+up|install\s+now|learn\s+more|shop\s+now|more|\.\.\.\s*more)$/i.test(lower)) continue;
-                if (lower === 'original audio' || lower.includes('· original audio')) continue;
-                if (/^\d+[\d,.]*[KkMm]?$/.test(txt)) continue;
-                if (lower.startsWith('liked by ') || lower.startsWith('verified')) continue;
-                if (/^(?:ad|sponsored|paid\s+partnership)$/i.test(lower)) continue;
-                if (/^(?:like|comment|comments|share|save|remix|send|audio|music|tagged|explore|reels|reel)$/i.test(lower)) continue;
-
-                caption = txt.slice(0, 300);
-                break;
-            }
+        // Source 4: Head meta tags only when canonical/og:url explicitly matches the active shortcode
+        if (!caption || !author) {
+            const headMeta = getMetaTagReelInfo(code);
+            if (!author && headMeta.author) author = headMeta.author;
+            if (!caption && headMeta.caption) caption = headMeta.caption;
         }
 
         // Cache whatever we resolved
@@ -4786,12 +4840,9 @@
         const url = window.location.href;
         if (!url.includes('/reel/') && !url.includes('/reels/')) return;
 
+        const vh = window.innerHeight || 800;
         const videos = Array.from(document.querySelectorAll('video'));
-        const activeVideo = videos.find(v => !v.paused && v.getBoundingClientRect().height > 200) ||
-                            videos.find(v => {
-                                const r = v.getBoundingClientRect();
-                                return r.top >= -50 && r.top < window.innerHeight * 0.6;
-                            }) || videos[0];
+        const activeVideo = pickBestVisibleReelVideo(videos, vh);
 
         let title = '';
         let thumbnailUrl = '';
@@ -4808,50 +4859,27 @@
             thumbnailUrl = activeVideo.getAttribute('poster') || '';
             const card = findReelCardForVideo(activeVideo);
 
-            if (card && !card.hasAttribute('data-fg-reel-scroller') && card.querySelectorAll('video').length <= 1) {
+            if (card && isSingleReelCardCandidate(card, vh)) {
                 if (!reelShortcode) {
                     const link = card.querySelector('a[href*="/reel/"], a[href*="/p/"], a[href*="/reels/"]');
-                    if (link && link.href) {
+                    if (link && isReelCardLinkElement(link) && link.href) {
                         const lm = /\/(?:reel|reels|p)\/([A-Za-z0-9_-]{5,})/.exec(link.href);
                         if (lm) reelShortcode = lm[1];
                     }
                 }
 
-                const authorEl = card.querySelector('header a[role="link"], a[role="link"][href^="/"]:not([href*="/audio/"]):not([href*="/reel"]), header h2, header h3, header span[dir="auto"]');
-                if (authorEl && authorEl.textContent) {
-                    author = authorEl.textContent.trim().replace(/^@/, '');
-                } else if (authorEl && authorEl.getAttribute('href')) {
-                    const m = authorEl.getAttribute('href').match(/^\/([A-Za-z0-9._]+)\/?/);
-                    if (m) author = m[1];
-                }
-
-                const textCandidates = Array.from(card.querySelectorAll('h1, h2, span[dir="auto"], div[dir="auto"]'));
-                for (const el of textCandidates) {
-                    if (el.closest('a[href*="/audio/"]') || el.closest('header') || el.closest('button') || el.closest('a[role="link"]')) continue;
-                    const txt = (el.textContent || '').trim();
-                    const lower = txt.toLowerCase();
-                    if (txt.length >= 2 && txt !== author && !lower.includes('follow') && !lower.startsWith('liked by') && !lower.includes('original audio') && !['ad', 'sponsored'].includes(lower)) {
-                        title = txt.slice(0, 300);
-                        break;
-                    }
-                }
+                author = extractReelAuthorFromCard(card);
+                title = extractReelCaptionFromCard(card, author);
             }
         }
 
-        if (!title && !author && videos.length <= 1) {
-            const ogTitle = document.querySelector('meta[property="og:title"]');
-            if (ogTitle && ogTitle.content) title = ogTitle.content.trim();
-            if (title) {
-                const authorMatch = title.match(/^([^(@:]+)(?:\s*\((@[^)]+)\))?/);
-                if (authorMatch) {
-                    author = (authorMatch[2] || authorMatch[1]).trim().replace(/^@/, '');
-                }
-            }
-            const ogImage = document.querySelector('meta[property="og:image"]');
-            if (!thumbnailUrl && ogImage && ogImage.content) thumbnailUrl = ogImage.content.trim();
+        if ((!title || !author) && reelShortcode) {
+            const headMeta = getMetaTagReelInfo(reelShortcode);
+            if (!author && headMeta.author) author = headMeta.author;
+            if (!title && headMeta.caption) title = headMeta.caption;
         }
 
-        if (!reelShortcode) return;
+        if (!reelShortcode || (!author && !title)) return;
         const effectiveUrl = `https://www.instagram.com/reel/${reelShortcode}/`;
         const dedupeKey = `${reelShortcode}___${author}___${title}`;
 

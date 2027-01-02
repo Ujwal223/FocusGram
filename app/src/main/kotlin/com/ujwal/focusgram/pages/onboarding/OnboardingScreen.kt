@@ -506,7 +506,7 @@ private fun LoginSecuritySlide() {
             SecurityCard(
                 icon = Icons.Default.CheckCircle,
                 title = "Zero Off-Device Data",
-                body = "100% on-device and open source. Zero analytics, zero trackers, zero external servers."
+                body = "100% open source with on-device preferences and history. Zero FocusGram analytics or trackers."
             )
         }
     }

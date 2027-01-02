@@ -73,8 +73,11 @@ class ReelHistory(
             "instagram creator", "instagram user", "instagram video", "creator", "user", ""
         )
         private val GENERIC_CAPTIONS = setOf(
-            "instagram reel", "reel", "reels", "instagram", "instagram video", "video", ""
+            "instagram reel", "reel", "reels", "instagram", "instagram video", "video",
+            "like", "likes", "comment", "comments", "share", "shares", "see details",
+            "view insights", "boost reel", "more", "… more", "... more", ""
         )
+        private val COUNT_ONLY_REGEX = Regex("^\\d+[\\d,.]*\\s*[KkMmBb]?$")
 
         fun normalizeCaption(caption: String): String {
             return caption.lowercase()
@@ -120,11 +123,26 @@ class ReelHistory(
         }
     }
 
+    private fun sanitizeAuthor(rawAuthor: String): String {
+        val clean = rawAuthor.trim().removePrefix("@")
+        val lower = clean.lowercase()
+        val isInvalid = clean.isBlank() ||
+            clean.startsWith("#") ||
+            clean.any { it.isWhitespace() } ||
+            lower in GENERIC_AUTHORS ||
+            lower.startsWith("instagram")
+        return if (isInvalid) "" else clean
+    }
+
     private fun sanitizeCaption(rawCaption: String, cleanAuthor: String): String {
-        val clean = rawCaption.trim()
+        val clean = rawCaption
+            .trim()
+            .replace(Regex("\\s*(?:…|\\.\\.\\.)\\s*more\\s*$", RegexOption.IGNORE_CASE), "")
+            .trim()
         val lower = clean.lowercase()
         val isGeneric = lower.isBlank() ||
             lower in GENERIC_CAPTIONS ||
+            COUNT_ONLY_REGEX.matches(clean) ||
             lower.startsWith("instagram reel") ||
             lower.startsWith("reel by @") ||
             lower.startsWith("reel by ") ||
@@ -149,11 +167,7 @@ class ReelHistory(
             return _sessionCount.value
         }
 
-        val cleanAuthor = author.trim().removePrefix("@")
-        val lowerAuthor = cleanAuthor.lowercase()
-        val isGenericAuthor = lowerAuthor in GENERIC_AUTHORS || lowerAuthor.startsWith("instagram")
-        val sanitizedAuthor = if (isGenericAuthor) "" else cleanAuthor
-
+        val sanitizedAuthor = sanitizeAuthor(author)
         val sanitizedCaption = sanitizeCaption(caption, sanitizedAuthor)
 
         val isNew = sessionCodes.add(finalCode)
@@ -213,10 +227,7 @@ class ReelHistory(
     fun onMeta(code: String, author: String, caption: String) {
         synchronized(lock) {
             val cleanCode = if (code.startsWith("reel_")) code.removePrefix("reel_") else code
-            val cleanAuthor = author.trim().removePrefix("@")
-            val lowerAuthor = cleanAuthor.lowercase()
-            val isGenericAuthor = lowerAuthor in GENERIC_AUTHORS || lowerAuthor.startsWith("instagram")
-            val sanitizedAuthor = if (isGenericAuthor) "" else cleanAuthor
+            val sanitizedAuthor = sanitizeAuthor(author)
             val sanitizedCaption = sanitizeCaption(caption, sanitizedAuthor)
 
             if (entries.none { existing ->
@@ -357,10 +368,12 @@ class ReelHistory(
             val arr = JSONArray(file.readText())
             (0 until arr.length()).map {
                 val o = arr.getJSONObject(it)
+                val cleanAuthor = sanitizeAuthor(o.optString("author"))
+                val cleanCaption = sanitizeCaption(o.optString("caption"), cleanAuthor)
                 ReelEntry(
                     o.getString("code"),
-                    o.optString("author"),
-                    o.optString("caption"),
+                    cleanAuthor,
+                    cleanCaption,
                     o.optLong("lastSeen"),
                     o.optInt("views", 1)
                 )
