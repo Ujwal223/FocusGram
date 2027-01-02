@@ -25,7 +25,7 @@
   </a>
   <br /><br />
   <!-- Downloads Tray Card -->
-  <a href="https://github.com/Ujwal223/FocusGram/releases/latest">
+  <a href="https://focusgram.pages.dev/#builds">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="https://focusgram.pages.dev/api/fg?view=tray&theme=dark" />
       <source media="(prefers-color-scheme: light)" srcset="https://focusgram.pages.dev/api/fg?view=tray&theme=light" />
