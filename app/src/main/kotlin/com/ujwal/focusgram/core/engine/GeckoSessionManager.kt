@@ -81,7 +81,7 @@ class GeckoSessionManager(private val runtime: GeckoRuntime) {
     private var isForeground = true
     private var needsReloadAfterKill = false
     private var lastRequestedUri: String? = null
-    var isAuthenticated: Boolean = true
+    var isAuthenticated: Boolean = false
         private set
 
     fun setAuthenticated(auth: Boolean) {
@@ -218,7 +218,7 @@ class GeckoSessionManager(private val runtime: GeckoRuntime) {
                     _hasNetworkError.value = false
                     val url = _currentUrl.value.lowercase()
                     val isAuth = isAuthUrl(url)
-                    if (!isAuth) {
+                    if (isAuthenticated && !isAuth) {
                         injectBottomBarTrimmer()
                         extensionManager?.broadcastSettings(currentSettings)
                         userScriptManager?.injectAll(session, currentSettings, isAuthenticated = true)
@@ -384,7 +384,7 @@ class GeckoSessionManager(private val runtime: GeckoRuntime) {
         currentSettings = settings
         extensionManager?.broadcastSettings(settings)
         val url = _currentUrl.value.lowercase()
-        if (!isAuthUrl(url)) {
+        if (isAuthenticated && !isAuthUrl(url)) {
             userScriptManager?.injectConfig(session, settings, isAuthenticated = true)
         }
     }

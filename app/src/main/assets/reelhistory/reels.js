@@ -283,7 +283,63 @@ function lookup(code) {
 let cur = null;
 let timer = null;
 let isInitialReelMount = true;
+let lastVideoEl = null;
+let lastVideoSrc = '';
+let lastScrollTop = -1;
+let lastAuthor = '';
+let lastCaption = '';
+let initialEntryVideo = null;
 const unfilled = new Set();
+
+function getScrollerTop() {
+  const scroller = document.querySelector('[data-fg-reel-scroller="1"]');
+  if (scroller && scroller !== window) return scroller.scrollTop || 0;
+  return window.scrollY || window.pageYOffset || document.documentElement.scrollTop || 0;
+}
+
+function getVisibleActiveVideo() {
+  const vh = window.innerHeight || 800;
+  const videos = Array.from(document.querySelectorAll('video'));
+  let best = null;
+  let bestScore = -1;
+  for (let i = 0; i < videos.length; i++) {
+    const v = videos[i];
+    const r = v.getBoundingClientRect();
+    if (r.height < 100) continue;
+    const visibleHeight = Math.max(0, Math.min(r.bottom, vh) - Math.max(r.top, 0));
+    if (visibleHeight <= 0) continue;
+    const centerDist = Math.abs((r.top + r.height / 2) - vh / 2);
+    const playingBonus = (!v.paused && visibleHeight >= vh * 0.45) ? (vh * 0.25) : 0;
+    const score = visibleHeight + playingBonus - centerDist * 0.25;
+    if (score > bestScore) {
+      bestScore = score;
+      best = v;
+    }
+  }
+  return best || videos[0] || null;
+}
+
+function isVideoCentered(v) {
+  if (!v || !v.isConnected) return false;
+  const vh = window.innerHeight || 800;
+  const r = v.getBoundingClientRect();
+  if (!r || r.height <= 100) return false;
+  return Math.max(0, Math.min(r.bottom, vh) - Math.max(r.top, 0)) >= vh * 0.45;
+}
+
+function hasVisibleCodeCard(code) {
+  if (!code) return false;
+  const vh = window.innerHeight || 800;
+  const links = document.querySelectorAll('a[href*="/reel/' + code + '"], a[href*="/reels/' + code + '"], a[href*="/p/' + code + '"]');
+  for (let i = 0; i < links.length; i++) {
+    if (links[i].closest('header, nav, [role="navigation"], [role="banner"]')) continue;
+    const href = (links[i].getAttribute('href') || '').toLowerCase();
+    if (href.includes('applink.instagram.com') || href.includes('/audio/')) continue;
+    const r = links[i].getBoundingClientRect ? links[i].getBoundingClientRect() : null;
+    if (r && r.height > 0 && r.bottom > 80 && r.top < vh - 80) return true;
+  }
+  return false;
+}
 
 function report(type, code) {
   const m = lookup(code);
@@ -294,32 +350,67 @@ function report(type, code) {
 }
 
 function getActiveReelCode() {
-  const videos = Array.from(document.querySelectorAll('video'));
-  const activeVideo = videos.find(v => !v.paused && v.getBoundingClientRect().height > 200) ||
-                      videos.find(v => {
-                        const r = v.getBoundingClientRect();
-                        return r.top >= -50 && r.top < window.innerHeight * 0.6;
-                      }) || videos[0];
+  // Prefer authoritative URL shortcode first so vertical scroll URL changes count reliably.
+  const urlMatch = /^\/reels?\/([A-Za-z0-9_-]{4,})\/?/.exec(location.pathname);
+  if (urlMatch && !['reels', 'reel', 'audio', 'videos', 'clips', 'explore', 'home', 'direct', 'stories'].includes(urlMatch[1].toLowerCase())) {
+    return urlMatch[1];
+  }
+  const strictMatch = REEL_RE.exec(location.pathname);
+  if (strictMatch) return strictMatch[1];
+
+  const activeVideo = getVisibleActiveVideo();
 
   if (activeVideo) {
-    if (window.__fg_media_cache && (activeVideo.currentSrc || activeVideo.src)) {
-      const src = activeVideo.currentSrc || activeVideo.src;
-      const cleanSrc = src.split('?')[0];
-      for (const [code, item] of window.__fg_media_cache) {
-        if (item.videoUrl && (cleanSrc.includes(item.videoUrl.split('?')[0]) || item.videoUrl.split('?')[0].includes(cleanSrc))) {
-          return code;
+    const cleanSrc = (activeVideo.currentSrc || activeVideo.src || '').split('?')[0];
+    if (cleanSrc) {
+      try {
+        const caches = [];
+        if (window.__fg_media_cache) caches.push(window.__fg_media_cache);
+        const rawWin = window.wrappedJSObject;
+        if (rawWin) {
+          if (rawWin.__fg_media_cache) caches.push(rawWin.__fg_media_cache);
+          if (rawWin.__fg_media_harvest) caches.push(rawWin.__fg_media_harvest);
         }
-      }
+        for (const cache of caches) {
+          const entries = typeof cache.entries === 'function' ? cache.entries() : Object.entries(cache);
+          for (const [code, item] of entries) {
+            const vUrl = item && item.videoUrl ? String(item.videoUrl).split('?')[0] : '';
+            if (vUrl && (cleanSrc.includes(vUrl) || vUrl.includes(cleanSrc))) {
+              return code;
+            }
+          }
+        }
+      } catch (_) {}
     }
 
-    let card = activeVideo.closest('article, section, div[role="presentation"]') || activeVideo.parentElement;
-    while (card && card !== document.body && card !== document.documentElement) {
-      if (card.tagName === 'ARTICLE' || card.tagName === 'SECTION') break;
-      const r = card.getBoundingClientRect();
-      if (r.height > window.innerHeight * 0.5) break;
-      card = card.parentElement;
+    let card = activeVideo.closest('article, [data-fg-reel-card]');
+    const cardHeight = card && card.getBoundingClientRect ? card.getBoundingClientRect().height : 0;
+    if (!card || card.querySelectorAll('video').length > 1 || card.hasAttribute('data-fg-reel-scroller') ||
+        (cardHeight > window.innerHeight * 1.25) || (card.scrollHeight > window.innerHeight * 1.45) ||
+        !card.querySelector('a[href*="/reel/"], a[href*="/p/"], a[href*="/reels/"]')) {
+      card = activeVideo.parentElement;
+      while (card && card !== document.body && card !== document.documentElement) {
+        if (card.querySelectorAll('video').length > 1 || card.hasAttribute('data-fg-reel-scroller')) {
+          card = null;
+          break;
+        }
+        try {
+          const cs = window.getComputedStyle(card);
+          if (/(scroll|auto)/.test(cs.overflowY) && card.scrollHeight > card.clientHeight + 20) {
+            card = null;
+            break;
+          }
+        } catch (_) {}
+        const r = card.getBoundingClientRect();
+        if ((r && r.height > window.innerHeight * 1.25) || (card.scrollHeight > window.innerHeight * 1.45)) {
+          card = null;
+          break;
+        }
+        if (card.querySelector('a[href*="/reel/"], a[href*="/p/"], a[href*="/reels/"]')) break;
+        card = card.parentElement;
+      }
     }
-    if (card) {
+    if (card && card.querySelectorAll('video').length <= 1 && !card.hasAttribute('data-fg-reel-scroller')) {
       const link = card.querySelector('a[href*="/reel/"], a[href*="/p/"], a[href*="/reels/"]');
       if (link && link.href) {
         const lm = /\/(?:reel|reels|p)\/([A-Za-z0-9_-]{5,})/.exec(link.href);
@@ -328,9 +419,6 @@ function getActiveReelCode() {
     }
   }
 
-  const m = REEL_RE.exec(location.pathname);
-  if (m) return m[1];
-
   return null;
 }
 
@@ -338,20 +426,64 @@ function tick() {
   if (!location.pathname.startsWith('/reel')) {
     isInitialReelMount = true;
     cur = null;
+    lastVideoEl = null;
+    lastVideoSrc = '';
+    lastScrollTop = -1;
+    lastAuthor = '';
+    lastCaption = '';
+    initialEntryVideo = null;
     clearTimeout(timer);
     return;
   }
+  const activeVideo = getVisibleActiveVideo();
+  if (isInitialReelMount && !initialEntryVideo && activeVideo) {
+    initialEntryVideo = activeVideo;
+  }
   const code = getActiveReelCode();
   if (!code) return;
-  if (code === cur) return;
+  const activeSrc = activeVideo ? (activeVideo.currentSrc || activeVideo.src || '') : '';
+  const scrollTopNow = getScrollerTop();
+  const vh = window.innerHeight || 800;
+  if (code === cur) {
+    if (!lastVideoEl && activeVideo) lastVideoEl = activeVideo;
+    if (!lastVideoSrc && activeSrc) lastVideoSrc = activeSrc;
+    if (lastScrollTop < 0) lastScrollTop = scrollTopNow;
+    return;
+  }
+  const metaNow = lookup(code);
+  const scrolledEnough = lastScrollTop >= 0 && Math.abs(scrollTopNow - lastScrollTop) >= Math.max(80, Math.round(vh * 0.35));
+  const metaChanged = Boolean(
+    (metaNow.author && lastAuthor && metaNow.author !== lastAuthor) ||
+    (metaNow.caption && lastCaption && metaNow.caption !== lastCaption)
+  );
+  if (!isInitialReelMount &&
+      lastVideoEl &&
+      activeVideo === lastVideoEl &&
+      isVideoCentered(activeVideo) &&
+      lastVideoSrc &&
+      activeSrc === lastVideoSrc &&
+      !scrolledEnough &&
+      !metaChanged &&
+      !hasVisibleCodeCard(code)) {
+    return;
+  }
   cur = code;
+  lastVideoEl = activeVideo;
+  lastVideoSrc = activeSrc;
+  lastScrollTop = scrollTopNow;
+  lastAuthor = metaNow.author || '';
+  lastCaption = metaNow.caption || '';
   clearTimeout(timer);
   if (isInitialReelMount) {
     isInitialReelMount = false;
-    report('meta', code);
+    const movedPastInitialVideo = Boolean(initialEntryVideo && activeVideo && activeVideo !== initialEntryVideo);
+    const found = report(movedPastInitialVideo ? 'watched' : 'meta', code);
+    if (!found.author || !found.caption) unfilled.add(code);
     return;
   }
   const found = report('watched', code);
+  if (found.author) lastAuthor = found.author;
+  if (found.caption) lastCaption = found.caption;
   if (!found.author || !found.caption) unfilled.add(code);
 }
 
@@ -366,6 +498,11 @@ function fill() {
   if (unfilled.size > 50) unfilled.delete(unfilled.values().next().value);
 }
 
+window.addEventListener('popstate', tick);
+window.addEventListener('hashchange', tick);
+window.addEventListener('focusgram:urlchange', tick);
+window.addEventListener('touchend', () => setTimeout(tick, 60), { passive: true });
+document.addEventListener('scroll', () => { if (location.pathname.startsWith('/reel')) tick(); }, { passive: true, capture: true });
 setInterval(tick, 300);
 setInterval(fill, 1000);
 })();

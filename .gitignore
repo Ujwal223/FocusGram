@@ -81,6 +81,8 @@ captures/
 *.sarif
 codeql scan report.xml
 *codeql*.xml
+console.txt
+log.txt
 
 # ------------------------------------------------------------------------------
 # 4. Multi-Agent Governance & Documentation (Keep untracked from Git if needed)

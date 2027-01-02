@@ -106,7 +106,11 @@
 
     function findReelCardForVideo(video) {
         if (!video) return null;
-        return video.closest('[data-fg-reel-card="1"]') || video.closest('article');
+        const direct = video.closest('[data-fg-reel-card="1"], article');
+        if (direct && !direct.hasAttribute('data-fg-reel-scroller') && direct.querySelectorAll('video').length <= 1) {
+            return direct;
+        }
+        return null;
     }
 
     function filterDynamicSponsoredPosts() {
@@ -164,20 +168,20 @@
         for (let i = 0; i < videos.length; i++) {
             const video = videos[i];
             const card = findReelCardForVideo(video);
-            if (!card || card.dataset.adFiltered || card.dataset.fgReelAd) continue;
+            if (!card) continue;
 
             let isSponsored = !!card.querySelector('a[href*="/ads/"], a[href*="/ad_"], a[href*="ads.instagram.com"], a[href*="/about/ads"], a[href*="facebook.com/ads"]') ||
                               !!card.querySelector('[aria-label*="Sponsored" i], [aria-label="Ad" i], [aria-label*="advertisement" i], [data-ad-preview], [data-ad-id]');
 
             if (!isSponsored) {
-                const badges = card.querySelectorAll('span, div[role="button"], button');
+                const badges = card.querySelectorAll('div[role="button"], button');
                 for (let s = 0; s < badges.length; s++) {
                     const el = badges[s];
                     if (el.children.length > 2) continue;
                     const raw = (el.textContent || '').trim().toLowerCase();
                     if (!raw || raw.length > 25) continue;
                     if (/^[\u{1F300}-\u{1F9FF}\s]*ad$/iu.test(raw) || raw === 'sponsored' || raw === 'paid partnership' || raw === 'advertisement') {
-                        if (!el.closest('span[dir="auto"]')) {
+                        if (!el.closest('span[dir="auto"]') && !el.closest('a[href*="/audio/"]')) {
                             isSponsored = true;
                             break;
                         }
@@ -186,22 +190,38 @@
             }
 
             if (isSponsored) {
-                video.muted = true;
-                try { video.pause(); } catch (_) {}
-                card.setAttribute('data-fg-reel-ad', '1');
-                card.dataset.adFiltered = 'true';
-                card.style.setProperty('visibility', 'hidden', 'important');
-                card.style.setProperty('pointer-events', 'none', 'important');
+                const scroller = card.closest('[data-fg-reel-scroller="1"]') || document.querySelector('[data-fg-reel-scroller="1"]');
+                const vh = window.innerHeight || 800;
+                const canScrollNext = !!scroller && scroller !== window && ((scroller.scrollHeight - (scroller.scrollTop + scroller.clientHeight)) >= Math.round(vh * 0.45));
+                if (canScrollNext) {
+                    video.muted = true;
+                    try { video.pause(); } catch (_) {}
+                    card.setAttribute('data-fg-reel-ad', '1');
+                    card.dataset.adFiltered = 'true';
+                    card.style.setProperty('visibility', 'hidden', 'important');
+                    card.style.setProperty('pointer-events', 'none', 'important');
 
-                const r = card.getBoundingClientRect();
-                if (r.top >= -100 && r.top <= window.innerHeight * 0.8) {
-                    const scroller = card.closest('[data-fg-reel-scroller]') || document.querySelector('[data-fg-reel-scroller="1"]');
-                    if (scroller && scroller !== window) {
-                        try { scroller.scrollBy({ top: scroller.clientHeight || window.innerHeight, behavior: 'instant' }); } catch (_) {}
-                    } else {
-                        try { window.scrollBy({ top: window.innerHeight, behavior: 'instant' }); } catch (_) {}
+                    const lastSkip = parseInt(card.dataset.fgAdSkippedAt || '0', 10);
+                    const nowMs = Date.now();
+                    if (nowMs - lastSkip > 1500) {
+                        const r = card.getBoundingClientRect();
+                        if (r.top >= -100 && r.top <= window.innerHeight * 0.8) {
+                            card.dataset.fgAdSkippedAt = String(nowMs);
+                            if (scroller && scroller !== window) {
+                                try { scroller.scrollBy({ top: scroller.clientHeight || window.innerHeight, behavior: 'instant' }); } catch (_) {}
+                            } else {
+                                try { window.scrollBy({ top: window.innerHeight, behavior: 'instant' }); } catch (_) {}
+                            }
+                        }
                     }
                 }
+            } else if (card.hasAttribute('data-fg-reel-ad') || card.dataset.adFiltered === 'true') {
+                // Clear stale ad flags when React recycles virtualized reel cards.
+                card.removeAttribute('data-fg-reel-ad');
+                delete card.dataset.adFiltered;
+                delete card.dataset.fgAdSkippedAt;
+                card.style.removeProperty('visibility');
+                card.style.removeProperty('pointer-events');
             }
         }
     }

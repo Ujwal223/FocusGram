@@ -195,11 +195,17 @@ class UserScriptManager(private val context: Context) {
                         p.startsWith('/two_factor') || p.startsWith('/challenge') || p.startsWith('/onetap') || p.startsWith('/privacy')) return true;
                     if (document.getElementById('loginForm') ||
                         document.querySelector('form[action*="login"], form[action*="signup"], form input[type="password"], input[name="password"]')) return true;
-                    if ((p === '/' || p === '') &&
-                        !document.querySelector('svg[aria-label="Home"], svg[aria-label="Direct"], svg[aria-label="Messages"], svg[aria-label="Search"], svg[aria-label="Explore"], a[href*="/direct/inbox"], a[href*="/explore/"], article')) {
+                    if (p === '/' || p === '' || p === '/direct' || p === '/direct/' || p === '/direct/inbox' || p === '/direct/inbox/') {
                         if (document.querySelector('a[href*="/accounts/login"], a[href*="/accounts/emailsignup"], a[href*="/accounts/signup"]')) return true;
-                        var bText = (document.body && document.body.innerText ? document.body.innerText : '').trim();
-                        if (/from\s+meta/i.test(bText)) return true;
+                        var btns = document.querySelectorAll('button, [role="button"]');
+                        for (var bi = 0; bi < btns.length; bi++) {
+                            var bt = (btns[bi].textContent || '').trim().toLowerCase().replace(/\s+/g, ' ');
+                            if (/^(?:log\s*in|sign\s*up|open\s+instagram|create\s+new\s+account)$/.test(bt)) return true;
+                        }
+                        if (!document.querySelector('svg[aria-label="New post"], svg[aria-label="Notifications"], svg[aria-label="Activity Feed"], a[href*="/direct/t/"], img[alt*="profile picture" i]')) {
+                            var bText = (document.body && document.body.innerText ? document.body.innerText : '').trim();
+                            if (/from\s+meta|share\s+everyday\s+moments/i.test(bText)) return true;
+                        }
                     }
                 } catch (_) {}
                 return false;

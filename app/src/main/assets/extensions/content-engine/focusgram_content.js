@@ -585,20 +585,41 @@
         return false;
     }
 
+    function hasUnauthenticatedLandingControls() {
+        try {
+            if (document.querySelector('a[href*="/accounts/login"], a[href*="/accounts/emailsignup"], a[href*="/accounts/signup"]')) {
+                return true;
+            }
+            const controls = document.querySelectorAll('button, [role="button"]');
+            for (let i = 0; i < controls.length; i++) {
+                const text = (controls[i].textContent || '').trim().toLowerCase().replace(/\s+/g, ' ');
+                if (/^(?:log\s*in|sign\s*up|open\s+instagram|create\s+new\s+account|use\s+the\s+instagram\s+app)$/.test(text)) {
+                    return true;
+                }
+            }
+        } catch (_) {}
+        return false;
+    }
+
     function isUnauthenticatedLandingSplash() {
         try {
-            const path = (window.location.pathname || '').toLowerCase();
-            if (path !== '/' && path !== '') return false;
+            const path = (window.location.pathname || '').toLowerCase().replace(/\/+$/, '') || '/';
+            if (path !== '/' && path !== '/direct' && path !== '/direct/inbox') return false;
             if (document.getElementById('loginForm') ||
                 document.querySelector('form[action*="login"], form[action*="signup"], form input[type="password"], input[name="password"]')) {
                 return false;
             }
-            // Authenticated mobile/desktop web always renders primary nav controls or feed content.
-            if (document.querySelector('svg[aria-label="Home"], svg[aria-label="Direct"], svg[aria-label="Messages"], svg[aria-label="Search"], svg[aria-label="Explore"], svg[aria-label="New post"], svg[aria-label="Reels"], svg[aria-label="Notifications"], svg[aria-label="Activity Feed"], a[href*="/direct/inbox"], a[href*="/explore/"], img[alt*="profile picture" i], article')) {
-                return false;
-            }
-            if (document.querySelector('a[href*="/accounts/login"], a[href*="/accounts/emailsignup"], a[href*="/accounts/signup"]')) {
+            const hasExplicitLoginControls = hasUnauthenticatedLandingControls();
+            const hasStrongAuthDom = !!document.querySelector(
+                'svg[aria-label="New post"], svg[aria-label="Notifications"], svg[aria-label="Activity Feed"], ' +
+                'a[href*="/direct/t/"], img[alt*="profile picture" i]'
+            );
+            // Logged-out landing renders an <article> + bottom <nav>, so explicit login/signup buttons take precedence.
+            if (hasExplicitLoginControls && !hasStrongAuthDom) {
                 return true;
+            }
+            if (hasStrongAuthDom || document.querySelector('svg[aria-label="Home"], svg[aria-label="Direct"], svg[aria-label="Messages"], svg[aria-label="Search"], svg[aria-label="Explore"], svg[aria-label="Reels"], a[href*="/direct/inbox"], a[href*="/explore/"]')) {
+                return false;
             }
             const bodyText = (document.body?.innerText || '').trim();
             const hasMetaElement = !!document.querySelector('svg[aria-label*="meta" i], img[alt*="meta" i], [aria-label*="from meta" i]');
@@ -606,7 +627,7 @@
             if (!bodyText && !hasMetaElement && !hasLanguageSelect) return false;
             const hasSvgLogoFallback = bodyText.length <= 200 && /\bfrom\b/i.test(bodyText) && (!!document.querySelector('svg') || /\benglish\b/i.test(bodyText));
             const hasMetaFooter = /from\s+meta/i.test(bodyText) || (hasMetaElement && (/\bfrom\b/i.test(bodyText) || hasLanguageSelect)) || (hasLanguageSelect && /\bfrom\b/i.test(bodyText)) || hasSvgLogoFallback;
-            const hasLoginPrompt = /\b(log\s*in|sign\s*up|create\s+new\s+account|open\s+(?:the\s+)?app|use\s+the\s+instagram\s+app)\b/i.test(bodyText);
+            const hasLoginPrompt = /\b(log\s*in|sign\s*up|create\s+new\s+account|open\s+(?:the\s+)?app|open\s+instagram|use\s+the\s+instagram\s+app|share\s+everyday\s+moments)\b/i.test(bodyText);
             return hasMetaFooter || hasLoginPrompt;
         } catch (_) {}
         return false;
@@ -623,13 +644,13 @@
 
     function hasAuthenticatedDom() {
         try {
-            if (isAuthPage()) return false;
+            if (isAuthPage() || isUnauthenticatedLandingSplash()) return false;
             return !!document.querySelector(
                 'svg[aria-label="Home"], svg[aria-label="Direct"], svg[aria-label="Messages"], ' +
                 'svg[aria-label="Search"], svg[aria-label="Explore"], svg[aria-label="New post"], ' +
                 'svg[aria-label="Reels"], svg[aria-label="Notifications"], svg[aria-label="Activity Feed"], ' +
                 'a[href*="/direct/t/"], a[href*="/explore/"], img[alt*="profile picture" i], ' +
-                '[role="grid"], [role="list"], article'
+                '[role="grid"], [role="list"]'
             );
         } catch (_) {
             return false;
@@ -649,7 +670,13 @@
     if (isAuthPage()) {
         reportAuthState(false, true);
         let authCheckInterval = setInterval(() => {
-            if (!isAuthPage()) {
+            if (isAuthPage()) return;
+            if (isUnauthenticatedLandingSplash()) {
+                clearInterval(authCheckInterval);
+                redirectSplashToLoginIfNeeded();
+                return;
+            }
+            if (hasAuthenticatedDom()) {
                 clearInterval(authCheckInterval);
                 reportAuthState(true, false);
                 window.location.reload();
@@ -1514,7 +1541,7 @@
                 if (node.ad_header_style && node.ad_header_style !== 'none') {
                     return true;
                 }
-                if (typename === 'GraphAdStory' || typename.includes('Ad')) {
+                if (typename === 'GraphAdStory' || /^(?:XDT)?GraphAd|Ads(?:Unit|Media|Item)?$|AdStory/i.test(typename)) {
                     return true;
                 }
 
@@ -1568,12 +1595,13 @@
             }
 
             function filterList(list) {
-                if (!Array.isArray(list)) return list;
-                return list.filter(item => {
+                if (!Array.isArray(list)) return { list: list, changed: false };
+                const filtered = list.filter(item => {
                     if (!item) return false;
                     const target = unwrapNode(item);
                     return !shouldFilterNode(target);
                 });
+                return { list: filtered, changed: filtered.length !== list.length };
             }
 
             window.__fg_media_harvest = window.__fg_media_harvest || {};
@@ -1665,39 +1693,50 @@
             }
 
             function walkAndFilter(obj, visited = new Set()) {
-                if (!obj || typeof obj !== 'object' || visited.has(obj)) return;
+                if (!obj || typeof obj !== 'object' || visited.has(obj)) return false;
                 visited.add(obj);
+                let modified = false;
 
                 harvestReelFromObj(obj);
 
                 if (Array.isArray(obj)) {
                     for (let i = 0; i < obj.length; i++) {
-                        walkAndFilter(obj[i], visited);
+                        if (walkAndFilter(obj[i], visited)) modified = true;
                     }
-                    return;
+                    return modified;
                 }
 
                 if (obj.edges && Array.isArray(obj.edges)) {
-                    obj.edges = filterList(obj.edges);
+                    const res = filterList(obj.edges);
+                    obj.edges = res.list;
+                    if (res.changed) modified = true;
                 }
                 if (obj.items && Array.isArray(obj.items)) {
-                    obj.items = filterList(obj.items);
+                    const res = filterList(obj.items);
+                    obj.items = res.list;
+                    if (res.changed) modified = true;
                 }
                 if (obj.feed_items && Array.isArray(obj.feed_items)) {
-                    obj.feed_items = filterList(obj.feed_items);
+                    const res = filterList(obj.feed_items);
+                    obj.feed_items = res.list;
+                    if (res.changed) modified = true;
                 }
                 if (obj.tray && Array.isArray(obj.tray)) {
-                    obj.tray = filterList(obj.tray);
+                    const res = filterList(obj.tray);
+                    obj.tray = res.list;
+                    if (res.changed) modified = true;
                 }
 
                 for (const key in obj) {
+                    if (key === 'page_info' || key === 'pagination_info' || key === 'paging_info') continue;
                     if (Object.prototype.hasOwnProperty.call(obj, key) && key !== '__typename') {
                         const val = obj[key];
                         if (val && typeof val === 'object') {
-                            walkAndFilter(val, visited);
+                            if (walkAndFilter(val, visited)) modified = true;
                         }
                     }
                 }
+                return modified;
             }
 
             const STORY_PATTERNS = [
@@ -2001,8 +2040,7 @@
 
                             let adModified = false;
                             if (window.__fgFilterConfig && window.__fgFilterConfig.blockAds !== false) {
-                                walkAndFilter(data);
-                                adModified = true;
+                                adModified = walkAndFilter(data);
                             }
 
                             if (directModified || adModified) {
@@ -2472,16 +2510,31 @@
                 --fg-reel-scrubber-offset: 2px;
             }
 
-            /* Reels fixed scroller */
-            [data-fg-reel-scroller] {
+            /* Reels transform swipe deck (preserve native overflow:hidden & translate3d swipe physics) */
+            [data-fg-reel-deck="1"] {
                 bottom: 0px !important;
                 height: 100% !important;
                 max-height: none !important;
+            }
+
+            /* Reels fixed scroller (higher specificity overrides FLOATING overflow lock if main/#react-root is the scroller) */
+            [data-fg-reel-scroller],
+            html[data-fg-island="FLOATING"] [data-fg-reel-scroller="1"] {
+                bottom: 0px !important;
+                height: 100% !important;
+                max-height: none !important;
+                overflow-y: auto !important;
                 scroll-snap-type: y mandatory !important;
                 scroll-snap-stop: normal !important;
                 overscroll-behavior-y: contain !important;
                 -webkit-overflow-scrolling: touch !important;
                 touch-action: pan-y !important;
+            }
+
+            /* Relax mandatory snap only while pinned at the end of a loaded batch so pagination sentinels trigger cleanly */
+            [data-fg-reel-scroller="1"][data-fg-batch-end="1"],
+            html[data-fg-island="FLOATING"] [data-fg-reel-scroller="1"][data-fg-batch-end="1"] {
+                scroll-snap-type: y proximity !important;
             }
 
             /* Container full-bleed lock for Reels */
@@ -2499,16 +2552,16 @@
                 background-color: #000000 !important;
             }
 
-            /* Each Reel Card & Video Container: GPU accelerated layer & layout isolation */
+            /* Each Reel Card & Video Container: keep snap alignment on native scroll decks only */
             [data-fg-reel-card],
             [data-fg-reel] {
-                height: 100% !important;
                 min-height: 100% !important;
-                max-height: 100% !important;
                 width: 100% !important;
-                position: relative !important;
                 box-sizing: border-box !important;
                 background-color: #000000 !important;
+            }
+            [data-fg-reel-scroller="1"] [data-fg-reel-card],
+            [data-fg-reel-scroller="1"] [data-fg-reel] {
                 scroll-snap-align: start !important;
                 scroll-snap-stop: normal !important;
             }
@@ -2566,16 +2619,17 @@
                 margin-bottom: 0px !important;
             }
 
-            /* Full caption readability: Uncut, unclipped, readable */
+            /* Full caption readability without hijacking arbitrary div[dir="auto"] containers */
             [data-fg-reel-caption],
-            html[data-fg-island="FLOATING"] span[dir="auto"],
-            html[data-fg-island="FLOATING"] div[dir="auto"] {
+            [data-fg-reel-overlay] span[dir="auto"] {
                 color: #ffffff !important;
                 text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85) !important;
                 word-break: break-word !important;
+                line-height: 1.35 !important;
+            }
+            [data-fg-reel-caption] {
                 max-height: 140px !important;
                 overflow-y: auto !important;
-                line-height: 1.35 !important;
             }
 
             /* Audio Banner / Track info */
@@ -2722,20 +2776,9 @@
         if (currentSettings.noStories) {
             css += `
                 div[data-pagelet="story_tray"],
-                div[data-pagelet*="story"],
                 [data-pagelet="story_tray"],
-                [data-pagelet*="story_tray"],
-                div:has(> div > div > div[aria-label*="Story by"]),
-                div:has(> div > div > div[aria-label*="Your story"]),
-                [aria-label*="Stories"],
-                [aria-label*="stories"],
-                [role="list"]:has([aria-label*="tory"]),
-                [role="listbox"]:has([aria-label*="tory"]),
-                div[style*="overflow-x"]:has(canvas),
-                div[style*="overflow-x"]:has(img[alt*="story" i]),
-                div[style*="overflow-x"]:has(svg circle),
-                main > div > div:first-child:has(canvas),
-                section > div > div[style*="overflow-x"] {
+                [data-testid="story-tray"],
+                [data-fg-stories-tray="true"] {
                     display: none !important;
                     visibility: hidden !important;
                     height: 0 !important;
@@ -2976,8 +3019,9 @@
                 div[role="feed"] article,
                 a[href*="/explore"],
                 a[href*="/reels"],
-                div[data-pagelet*="story"],
-                section > div > div[style*="overflow-x"],
+                div[data-pagelet="story_tray"],
+                [data-testid="story-tray"],
+                [data-fg-stories-tray="true"],
                 article footer section + div,
                 div[data-testid="suggested-users"] {
                     display: none !important;
@@ -3081,6 +3125,11 @@
     let lastTrackedReelCode = null;
     let lastTrackedCaption = '';
     let lastTrackedAuthor = '';
+    let lastTrackedVideo = null;
+    let lastTrackedVideoSrc = '';
+    let lastTrackedCard = null;
+    let lastTrackedScrollTop = -1;
+    let initialEntryVideo = null;
     let isInitialReelOnTabEntry = true;
     const harvestedReels = new Map();
 
@@ -3125,25 +3174,143 @@
     document.addEventListener('focusgram:reel-meta', (e) => handleReelMetaEvent(e.detail), true);
     window.addEventListener('focusgram:reel-meta', (e) => handleReelMetaEvent(e.detail), true);
 
+    function countDistinctReelLinks(el) {
+        if (!el || typeof el.querySelectorAll !== 'function') return 0;
+        const seen = new Set();
+        const links = el.querySelectorAll('a[href*="/reel/"], a[href*="/reels/"], a[href*="/p/"]');
+        for (let i = 0; i < links.length; i++) {
+            const href = links[i].getAttribute('href') || '';
+            if (href.includes('/audio/')) continue;
+            const m = href.match(/\/(?:reel|reels|p)\/([A-Za-z0-9_-]{4,})/);
+            if (m) seen.add(m[1]);
+            if (seen.size > 1) return seen.size;
+        }
+        return seen.size;
+    }
+
+    function isTransformReelDeck(el) {
+        if (!el || !el.children || el.children.length < 2) return false;
+        let transformedSlides = 0;
+        for (let i = 0; i < el.children.length; i++) {
+            const child = el.children[i];
+            if (!child || !child.style) continue;
+            const tr = child.style.transform || '';
+            const pos = child.style.position || '';
+            if (pos === 'absolute' && (tr.includes('translate3d(') || tr.includes('translateY(') || tr === 'none')) {
+                transformedSlides++;
+                if (transformedSlides >= 2) return true;
+            }
+        }
+        return false;
+    }
+
+    function pickBestVisibleReelVideo(videos, vh) {
+        let best = null;
+        let bestScore = -1;
+        for (let i = 0; i < videos.length; i++) {
+            const v = videos[i];
+            const rect = v.getBoundingClientRect ? v.getBoundingClientRect() : null;
+            if (!rect || rect.height < 100) continue;
+            const visibleHeight = Math.max(0, Math.min(rect.bottom, vh) - Math.max(rect.top, 0));
+            if (visibleHeight <= 0) continue;
+            const centerDist = Math.abs((rect.top + rect.height / 2) - vh / 2);
+            const playingBonus = (!v.paused && visibleHeight >= vh * 0.45) ? (vh * 0.25) : 0;
+            const score = visibleHeight + playingBonus - centerDist * 0.25;
+            if (score > bestScore) {
+                bestScore = score;
+                best = v;
+            }
+        }
+        return best || videos[0] || null;
+    }
+
+    function isSingleReelCardCandidate(el, vh) {
+        if (!el || el === document.body || el === document.documentElement || el.tagName === 'MAIN' || el.id === 'react-root') {
+            return false;
+        }
+        if (el.hasAttribute('data-fg-reel-scroller') || el.hasAttribute('data-fg-reel-deck') ||
+            isTransformReelDeck(el) || el.querySelectorAll('video').length > 1) {
+            return false;
+        }
+        try {
+            const cs = window.getComputedStyle(el);
+            if (/(scroll|auto)/.test(cs.overflowY) && el.scrollHeight > el.clientHeight + 20) {
+                return false;
+            }
+        } catch (_) {}
+        const rect = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+        if (rect && rect.height > vh * 1.25) return false;
+        if (el.scrollHeight && el.scrollHeight > vh * 1.45) return false;
+        if (countDistinctReelLinks(el) > 1) return false;
+        return true;
+    }
+
+    function isVideoCenteredInViewport(v, vh) {
+        if (!v || !v.isConnected) return false;
+        const r = v.getBoundingClientRect ? v.getBoundingClientRect() : null;
+        if (!r || r.height <= 100) return false;
+        const visibleHeight = Math.max(0, Math.min(r.bottom, vh) - Math.max(r.top, 0));
+        return visibleHeight >= vh * 0.45;
+    }
+
+    function isReelCardLinkElement(link) {
+        if (!link) return false;
+        if (link.closest('header, nav, [role="navigation"], [role="banner"]')) return false;
+        const href = (link.getAttribute('href') || '').toLowerCase();
+        if (!href || href.includes('applink.instagram.com') || href.includes('/audio/')) return false;
+        return true;
+    }
+
+    function hasVisibleCardForCode(code, vh) {
+        if (!code) return false;
+        const links = document.querySelectorAll(`a[href*="/reel/${code}"], a[href*="/reels/${code}"], a[href*="/p/${code}"]`);
+        for (let i = 0; i < links.length; i++) {
+            const link = links[i];
+            if (!isReelCardLinkElement(link)) continue;
+            const card = findReelCardForVideo(link) || link;
+            const r = card.getBoundingClientRect ? card.getBoundingClientRect() : null;
+            if (r && r.height > 0 && r.bottom > 80 && r.top < vh - 80) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     function findReelCardForVideo(v) {
         if (!v) return null;
-        const article = v.closest('article, section, [role="region"], [data-fg-reel-card]');
-        if (article && article.querySelectorAll('video').length <= 1) {
-            return article;
+        const vh = window.innerHeight || 800;
+        const tagged = v.closest('article, [data-fg-reel-card]');
+        if (tagged && isSingleReelCardCandidate(tagged, vh)) {
+            const tr = tagged.getBoundingClientRect ? tagged.getBoundingClientRect() : null;
+            if ((!tr || tr.height > 0) &&
+                (tagged.tagName === 'ARTICLE' || tagged.querySelector('a[href*="/reel/"], a[href*="/reels/"], a[href*="/p/"], a[href*="/audio/"]'))) {
+                return tagged;
+            }
         }
 
         let p = v.parentElement;
         let best = null;
         while (p && p !== document.body && p !== document.documentElement && p.tagName !== 'MAIN') {
-            if (p.querySelectorAll('video').length > 1) {
+            if (!isSingleReelCardCandidate(p, vh)) {
                 break;
             }
-            if (p.querySelector('a[href*="/audio/"]') || p.querySelector('header') || p.querySelector('a[role="link"]:not([href*="/audio/"])')) {
+            const rect = p.getBoundingClientRect ? p.getBoundingClientRect() : null;
+            if ((!rect || rect.height >= vh * 0.45 || rect.height === 0) &&
+                (p.querySelector('a[href*="/reel/"], a[href*="/reels/"], a[href*="/p/"]') ||
+                 p.querySelector('a[href*="/audio/"]') || p.querySelector('header') || p.querySelector('a[role="link"]:not([href*="/audio/"])'))) {
                 best = p;
             }
             p = p.parentElement;
         }
-        return best || article || v.parentElement;
+        if (best) return best;
+        if (tagged && isSingleReelCardCandidate(tagged, vh)) return tagged;
+        return v.parentElement;
+    }
+
+    function getReelScrollTop() {
+        const scroller = document.querySelector('[data-fg-reel-scroller="1"]');
+        if (scroller && scroller !== window) return scroller.scrollTop || 0;
+        return window.scrollY || window.pageYOffset || document.documentElement.scrollTop || 0;
     }
 
     function checkAndTrackActiveReel() {
@@ -3152,6 +3319,11 @@
         if (!path.startsWith('/reels') && !path.startsWith('/reel')) {
             isInitialReelOnTabEntry = true;
             lastTrackedReelCode = null;
+            lastTrackedVideo = null;
+            lastTrackedVideoSrc = '';
+            lastTrackedCard = null;
+            lastTrackedScrollTop = -1;
+            initialEntryVideo = null;
             return;
         }
 
@@ -3164,50 +3336,33 @@
         }
 
         const vh = window.innerHeight || 800;
-        let activeCard = null;
-
-        // 2. Identify the active reel card
-        // Priority A: If code is known from URL, find card containing a link with that code
-        if (code) {
-            const codeLink = document.querySelector(`a[href*="/reel/${code}/"], a[href*="/reels/${code}/"], a[href*="/p/${code}/"]`);
-            if (codeLink) {
-                activeCard = findReelCardForVideo(codeLink);
-            }
+        const videos = Array.from(document.querySelectorAll('video'));
+        const centeredVideo = pickBestVisibleReelVideo(videos, vh);
+        if (isInitialReelOnTabEntry && !initialEntryVideo && centeredVideo) {
+            initialEntryVideo = centeredVideo;
         }
 
-        // Priority B: Find video actively playing in viewport
-        const videos = Array.from(document.querySelectorAll('video'));
-        if (!activeCard) {
-            for (const v of videos) {
-                const rect = v.getBoundingClientRect();
-                if (rect.bottom > 50 && rect.top < vh - 50 && !v.paused) {
-                    activeCard = findReelCardForVideo(v);
+        let activeCard = null;
+
+        // 2. Identify the active reel card (exclude <header>/<nav>/applink links)
+        if (code) {
+            const codeLinks = document.querySelectorAll(`a[href*="/reel/${code}/"], a[href*="/reels/${code}/"], a[href*="/p/${code}/"]`);
+            for (let i = 0; i < codeLinks.length; i++) {
+                if (!isReelCardLinkElement(codeLinks[i])) continue;
+                const cand = findReelCardForVideo(codeLinks[i]);
+                if (cand && isSingleReelCardCandidate(cand, vh)) {
+                    activeCard = cand;
                     break;
                 }
             }
         }
 
-        // Priority C: Center-most visible video in viewport
-        if (!activeCard) {
-            let minDistance = Infinity;
-            for (const v of videos) {
-                const rect = v.getBoundingClientRect();
-                if (rect.bottom > 0 && rect.top < vh && rect.height > 100) {
-                    const centerY = rect.top + rect.height / 2;
-                    const dist = Math.abs(centerY - vh / 2);
-                    if (dist < minDistance) {
-                        minDistance = dist;
-                        activeCard = findReelCardForVideo(v);
-                    }
-                }
-            }
+        if (!activeCard && centeredVideo) {
+            activeCard = findReelCardForVideo(centeredVideo);
         }
 
-        if (!activeCard && videos.length > 0) {
-            activeCard = findReelCardForVideo(videos[0]);
-        }
+        let activeVideo = (activeCard && activeCard.querySelector('video')) || centeredVideo;
 
-        // Extract code from activeCard if not in URL
         if (!code && activeCard) {
             const reelLinks = Array.from(activeCard.querySelectorAll('a[href*="/reel/"], a[href*="/reels/"], a[href*="/p/"]'));
             for (const l of reelLinks) {
@@ -3221,16 +3376,76 @@
             }
         }
 
+        // Bounded ancestor link search if activeCard was narrower than the link row.
+        if (!code && activeVideo) {
+            let p = activeVideo.parentElement;
+            while (p && p !== document.body && p !== document.documentElement && p.tagName !== 'MAIN') {
+                if (p.hasAttribute('data-fg-reel-scroller') || p.querySelectorAll('video').length > 1) break;
+                const r = p.getBoundingClientRect ? p.getBoundingClientRect() : null;
+                if (r && r.height > vh * 1.25) break;
+                const reelLinks = Array.from(p.querySelectorAll('a[href*="/reel/"], a[href*="/reels/"], a[href*="/p/"]'));
+                for (const l of reelLinks) {
+                    const href = l.getAttribute('href') || '';
+                    if (href.includes('/audio/')) continue;
+                    const m = href.match(/\/(?:reel|reels|p)\/([A-Za-z0-9_-]{4,})/);
+                    if (m && !['reels', 'reel', 'audio', 'videos', 'clips', 'explore', 'home', 'direct', 'stories'].includes(m[1].toLowerCase())) {
+                        code = m[1];
+                        break;
+                    }
+                }
+                if (code) break;
+                p = p.parentElement;
+            }
+        }
+
+        // Fallback: match active video URL against harvested GraphQL/clips metadata cache.
+        if (!code && activeVideo) {
+            const cleanSrc = (activeVideo.currentSrc || activeVideo.src || '').split('?')[0];
+            if (cleanSrc) {
+                try {
+                    const rawWin = window.wrappedJSObject;
+                    const harvest = rawWin && rawWin.__fg_media_harvest ? rawWin.__fg_media_harvest : null;
+                    if (harvest) {
+                        for (const [k, item] of Object.entries(harvest)) {
+                            const vUrl = item && item.videoUrl ? String(item.videoUrl).split('?')[0] : '';
+                            if (vUrl && (cleanSrc.includes(vUrl) || vUrl.includes(cleanSrc))) {
+                                code = k;
+                                break;
+                            }
+                        }
+                    }
+                    if (!code) {
+                        const cacheEl = document.getElementById('fg-meta-cache');
+                        if (cacheEl) {
+                            for (const attr of Array.from(cacheEl.attributes)) {
+                                if (!attr.name.startsWith('data-reel-')) continue;
+                                try {
+                                    const entry = JSON.parse(attr.value);
+                                    const vUrl = entry && entry.videoUrl ? String(entry.videoUrl).split('?')[0] : '';
+                                    if (vUrl && (cleanSrc.includes(vUrl) || vUrl.includes(cleanSrc))) {
+                                        code = entry.code || attr.name.slice('data-reel-'.length);
+                                        break;
+                                    }
+                                } catch (_) {}
+                            }
+                        }
+                    }
+                } catch (_) {}
+            }
+        }
+
         // If no valid reel shortcode found, DO NOT track
         if (!code || code === 'reels' || code === 'reel' || code === 'audio') return;
 
-        // If this reel card is marked as an ad, DO NOT count or log it
-        if (activeCard) {
+        // If this reel card is confirmed as an ad, DO NOT count or log it (never block URL-based tracking on a shared container).
+        if (activeCard && !activeCard.hasAttribute('data-fg-reel-scroller') && activeCard.querySelectorAll('video').length <= 1) {
             if (activeCard.hasAttribute('data-fg-reel-ad') || activeCard.getAttribute('data-fg-ad') === '1') {
                 return;
             }
-            const adPill = activeCard.querySelector('[aria-label="Ad"], a[href*="/ads/"], a[href*="/ad_"]');
-            if (adPill) return;
+            if (!urlMatch) {
+                const adPill = activeCard.querySelector('[aria-label="Ad"], a[href*="/ads/"], a[href*="/ad_"]');
+                if (adPill) return;
+            }
         }
 
         let author = '';
@@ -3367,8 +3582,15 @@
         lastActiveMediaUrl = reelUrl;
         lastActiveMediaTimestamp = Date.now();
 
-        // If code hasn't changed, check if metadata became available later
+        const currentVideoSrc = activeVideo ? (activeVideo.currentSrc || activeVideo.src || '') : '';
+        const currentScrollTop = getReelScrollTop();
+
+        // If code hasn't changed, check if metadata or video reference became available later
         if (code === lastTrackedReelCode) {
+            if (!lastTrackedVideo && activeVideo) lastTrackedVideo = activeVideo;
+            if (!lastTrackedVideoSrc && currentVideoSrc) lastTrackedVideoSrc = currentVideoSrc;
+            if (!lastTrackedCard && activeCard) lastTrackedCard = activeCard;
+            if (lastTrackedScrollTop < 0) lastTrackedScrollTop = currentScrollTop;
             if ((!lastTrackedCaption && caption) || (!lastTrackedAuthor && author)) {
                 if (caption) lastTrackedCaption = caption;
                 if (author) lastTrackedAuthor = author;
@@ -3388,16 +3610,19 @@
 
         // Handle initial reel vs subsequent scrolled reels
         if (isInitialReelOnTabEntry) {
-            // First reel encountered on tab mount: capture code and send only metadata
-            // so session counter starts at 0 without counting the initial landing reel.
             isInitialReelOnTabEntry = false;
+            const movedPastInitialVideo = Boolean(initialEntryVideo && activeVideo && activeVideo !== initialEntryVideo);
             lastTrackedReelCode = code;
             lastTrackedCaption = caption;
             lastTrackedAuthor = author;
+            lastTrackedVideo = activeVideo || null;
+            lastTrackedVideoSrc = currentVideoSrc;
+            lastTrackedCard = activeCard || null;
+            lastTrackedScrollTop = currentScrollTop;
 
             postToNative({
                 action: 'reelWatched',
-                type: 'meta',
+                type: movedPastInitialVideo ? 'reelViewed' : 'meta',
                 code: code,
                 url: reelUrl,
                 title: caption || (author ? ('Reel by @' + author) : ''),
@@ -3408,10 +3633,34 @@
             return;
         }
 
+        // Guard against URL-only bumps when stuck on the exact same unmoved reel frame.
+        const scrolledEnough = lastTrackedScrollTop >= 0 &&
+            Math.abs(currentScrollTop - lastTrackedScrollTop) >= Math.max(80, Math.round(vh * 0.35));
+        const metadataChanged = Boolean(
+            (author && lastTrackedAuthor && author !== lastTrackedAuthor) ||
+            (caption && lastTrackedCaption && caption !== lastTrackedCaption)
+        );
+        if (lastTrackedVideo &&
+            activeVideo === lastTrackedVideo &&
+            isVideoCenteredInViewport(activeVideo, vh) &&
+            lastTrackedVideoSrc &&
+            currentVideoSrc === lastTrackedVideoSrc &&
+            !scrolledEnough &&
+            !metadataChanged &&
+            !hasVisibleCardForCode(code, vh)) {
+            return;
+        }
+
         // Subsequent reel scrolled to: fire IMMEDIATELY with zero artificial delay!
         lastTrackedReelCode = code;
         lastTrackedCaption = caption;
         lastTrackedAuthor = author;
+        lastTrackedVideo = activeVideo || null;
+        lastTrackedVideoSrc = currentVideoSrc;
+        lastTrackedCard = activeCard || null;
+        lastTrackedScrollTop = currentScrollTop;
+
+        checkAndTriggerInfiniteScroll();
 
         postToNative({
             action: 'reelWatched',
@@ -3424,25 +3673,34 @@
         });
     }
 
-    // Attach interaction listeners for Reels tracking to update instantly
+    // Attach interaction listeners for Reels tracking (including capture-phase document scroll for inner scrollers)
     window.addEventListener('scroll', checkAndTrackActiveReel, { passive: true });
     window.addEventListener('scrollend', checkAndTrackActiveReel, { passive: true });
-    window.addEventListener('touchend', () => checkAndTrackActiveReel(), { passive: true });
+    document.addEventListener('scroll', checkAndTrackActiveReel, { capture: true, passive: true });
+    document.addEventListener('scrollend', checkAndTrackActiveReel, { capture: true, passive: true });
+    document.addEventListener('play', checkAndTrackActiveReel, true);
+    document.addEventListener('playing', checkAndTrackActiveReel, true);
+    document.addEventListener('loadeddata', checkAndTrackActiveReel, true);
+    const scheduleSettledReelTrack = () => {
+        checkAndTrackActiveReel();
+        setTimeout(checkAndTrackActiveReel, 200);
+        setTimeout(checkAndTrackActiveReel, 420);
+    };
+    window.addEventListener('touchend', scheduleSettledReelTrack, { passive: true });
     window.addEventListener('wheel', checkAndTrackActiveReel, { passive: true });
     window.addEventListener('keydown', (e) => {
         if (['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Space'].includes(e.key)) {
-            checkAndTrackActiveReel();
+            scheduleSettledReelTrack();
         }
     });
-    window.addEventListener('popstate', checkAndTrackActiveReel);
-    window.addEventListener('hashchange', checkAndTrackActiveReel);
-    window.addEventListener('focusgram:urlchange', checkAndTrackActiveReel);
+    window.addEventListener('popstate', scheduleSettledReelTrack);
+    window.addEventListener('hashchange', scheduleSettledReelTrack);
+    window.addEventListener('focusgram:urlchange', scheduleSettledReelTrack);
 
-    // Event listeners above handle interactive transitions. Keep a low-frequency
-    // safety check for SPA changes without waking the foreground UI four times/sec.
+    // Event listeners above handle interactive transitions; 350ms safety poll catches translate3d transitions.
     setInterval(() => {
         if (!document.hidden) checkAndTrackActiveReel();
-    }, 1000);
+    }, 350);
 
     // Ensure clicking 'Post' or 'Story' in the Create dropdown opens file/media picker
     document.addEventListener('click', (e) => {
@@ -3465,50 +3723,198 @@
     }, true);
 
     // Reels layout scroller and overlay positioning.
+    let lastInfiniteCheck = 0;
+    let infiniteScrollTimer = null;
+    function syncReelBatchEndState(reelScroller) {
+        if (!reelScroller || reelScroller === window) return;
+        const vh = reelScroller.clientHeight || window.innerHeight || 800;
+        const scrollTop = reelScroller.scrollTop || 0;
+        const scrollHeight = reelScroller.scrollHeight || 0;
+        const remaining = scrollHeight - (scrollTop + vh);
+        const atBatchEnd = scrollTop > 0 && scrollHeight > vh * 1.5 && remaining <= Math.max(90, Math.round(vh * 0.15));
+        if (atBatchEnd) {
+            if (!reelScroller.hasAttribute('data-fg-batch-end')) {
+                reelScroller.setAttribute('data-fg-batch-end', '1');
+            }
+            const hKey = String(scrollHeight);
+            if (reelScroller.dataset.fgBatchNudgedHeight !== hKey) {
+                reelScroller.dataset.fgBatchNudgedHeight = hKey;
+                // Re-wake IntersectionObserver/scroll listeners at batch boundary without requiring spam-scrolling.
+                requestAnimationFrame(() => {
+                    try {
+                        const prev = reelScroller.scrollTop;
+                        if (prev > 2) {
+                            reelScroller.scrollTop = prev - 2;
+                            reelScroller.scrollTop = prev;
+                        }
+                        reelScroller.dispatchEvent(new Event('scroll', { bubbles: true }));
+                        reelScroller.dispatchEvent(new Event('scrollend', { bubbles: true }));
+                    } catch (_) {}
+                });
+            }
+        } else if (reelScroller.hasAttribute('data-fg-batch-end')) {
+            reelScroller.removeAttribute('data-fg-batch-end');
+        }
+    }
+
+    function checkAndTriggerInfiniteScroll() {
+        const now = Date.now();
+        if (now - lastInfiniteCheck < 250) return;
+        lastInfiniteCheck = now;
+
+        try {
+            const reelScroller = document.querySelector('[data-fg-reel-scroller="1"]');
+            if (reelScroller) {
+                syncReelBatchEndState(reelScroller);
+            }
+            const scrollY = reelScroller
+                ? reelScroller.scrollTop
+                : (window.scrollY || window.pageYOffset || document.documentElement.scrollTop || 0);
+            const windowHeight = reelScroller ? (reelScroller.clientHeight || window.innerHeight) : window.innerHeight;
+            const scrollHeight = reelScroller
+                ? reelScroller.scrollHeight
+                : (document.documentElement.scrollHeight || document.body.scrollHeight || 0);
+
+            if (scrollY + windowHeight >= scrollHeight - Math.max(1800, Math.round(windowHeight * 2.5))) {
+                if (reelScroller) {
+                    reelScroller.dispatchEvent(new Event('scroll', { bubbles: true }));
+                }
+                window.dispatchEvent(new Event('scroll'));
+                document.dispatchEvent(new Event('scroll'));
+
+                const sentinels = document.querySelectorAll('a, button, [role="button"], div[tabindex="0"]');
+                for (let i = 0; i < sentinels.length; i++) {
+                    const text = (sentinels[i].textContent || '').trim().toLowerCase();
+                    if (text === 'view older posts' || text === 'see older posts' || text === 'load more' || text === 'load older posts') {
+                        sentinels[i].click();
+                        break;
+                    }
+                }
+            }
+        } catch (_) {}
+    }
+
+    function setStyleIfChanged(el, prop, value, priority) {
+        if (!el || !el.style) return;
+        if (el.style.getPropertyValue(prop) !== value || (priority && el.style.getPropertyPriority(prop) !== priority)) {
+            el.style.setProperty(prop, value, priority || '');
+        }
+    }
+
     function fixReels() {
         const path = window.location.pathname.toLowerCase();
         if (!path.startsWith('/reels') && !path.startsWith('/reel')) return;
         const vh = window.innerHeight;
         if (!vh) return;
 
-        // 0. Stretch the Reels fixed viewport scroll container
-        // Instagram reserves ~45-48px for its bottom navigation by default.
-        // Expanding this single container to bottom: 0; height: 100% eliminates the 45px gap without breaking layout.
-        const firstVideo = document.querySelector('video');
-        if (firstVideo) {
-            let el = firstVideo.parentElement;
+        // 0. Stretch only the Reels fixed viewport wrapper; never force overflow-y:auto on a translate3d deck
+        const allVideos = Array.from(document.querySelectorAll('video'));
+        const seedVideo = pickBestVisibleReelVideo(allVideos, vh);
+        if (seedVideo) {
+            let el = seedVideo.parentElement;
+            let fixedFallback = null;
+            let scroller = null;
+            let sawTransformDeck = false;
             while (el && el !== document.body && el !== document.documentElement) {
+                if (isTransformReelDeck(el)) {
+                    sawTransformDeck = true;
+                }
                 const cs = window.getComputedStyle(el);
-                if (cs.position === 'fixed' || cs.overflowY === 'scroll' || cs.overflowY === 'auto') {
-                    if (!el.hasAttribute('data-fg-reel-scroller')) {
-                        el.setAttribute('data-fg-reel-scroller', '1');
-                    }
-                    el.style.setProperty('bottom', '0px', 'important');
-                    el.style.setProperty('height', '100%', 'important');
-                    el.style.setProperty('max-height', 'none', 'important');
+                if (!sawTransformDeck && /(scroll|auto)/.test(cs.overflowY) && el.scrollHeight > el.clientHeight + 20) {
+                    scroller = el;
                     break;
+                }
+                if (!fixedFallback && cs.position === 'fixed') {
+                    const rect = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+                    if (!rect || rect.height >= vh * 0.7) fixedFallback = el;
                 }
                 el = el.parentElement;
             }
+            if (sawTransformDeck) {
+                document.querySelectorAll('[data-fg-reel-scroller="1"]').forEach(prev => {
+                    prev.removeAttribute('data-fg-reel-scroller');
+                    prev.removeAttribute('data-fg-batch-end');
+                });
+                const deckTarget = fixedFallback;
+                if (deckTarget) {
+                    document.querySelectorAll('[data-fg-reel-deck="1"]').forEach(prev => {
+                        if (prev !== deckTarget) {
+                            prev.removeAttribute('data-fg-reel-deck');
+                            prev.style.removeProperty('bottom');
+                            prev.style.removeProperty('height');
+                            prev.style.removeProperty('max-height');
+                        }
+                    });
+                    if (!deckTarget.hasAttribute('data-fg-reel-deck')) {
+                        deckTarget.setAttribute('data-fg-reel-deck', '1');
+                    }
+                    setStyleIfChanged(deckTarget, 'bottom', '0px', 'important');
+                    setStyleIfChanged(deckTarget, 'height', '100%', 'important');
+                    setStyleIfChanged(deckTarget, 'max-height', 'none', 'important');
+                }
+            } else {
+                const targetScroller = scroller || fixedFallback;
+                if (targetScroller) {
+                    document.querySelectorAll('[data-fg-reel-scroller="1"]').forEach(prev => {
+                        if (prev !== targetScroller) {
+                            prev.removeAttribute('data-fg-reel-scroller');
+                            prev.removeAttribute('data-fg-batch-end');
+                            prev.style.removeProperty('bottom');
+                            prev.style.removeProperty('height');
+                            prev.style.removeProperty('max-height');
+                        }
+                    });
+                    if (!targetScroller.hasAttribute('data-fg-reel-scroller')) {
+                        targetScroller.setAttribute('data-fg-reel-scroller', '1');
+                    }
+                    setStyleIfChanged(targetScroller, 'bottom', '0px', 'important');
+                    setStyleIfChanged(targetScroller, 'height', '100%', 'important');
+                    setStyleIfChanged(targetScroller, 'max-height', 'none', 'important');
+                    syncReelBatchEndState(targetScroller);
+                    if (targetScroller.dataset.fgScrollBound !== '1') {
+                        targetScroller.dataset.fgScrollBound = '1';
+                        targetScroller.addEventListener('scroll', () => {
+                            checkAndTrackActiveReel();
+                            checkAndTriggerInfiniteScroll();
+                        }, { passive: true });
+                        targetScroller.addEventListener('scrollend', () => {
+                            checkAndTrackActiveReel();
+                            checkAndTriggerInfiniteScroll();
+                        }, { passive: true });
+                    }
+                }
+            }
         }
 
+        // Clear stale reel-card tags if React recycled a node into a shared multi-video/oversized wrapper.
+        document.querySelectorAll('[data-fg-reel-card="1"]').forEach(prevCard => {
+            if (!isSingleReelCardCandidate(prevCard, vh)) {
+                prevCard.removeAttribute('data-fg-reel-card');
+                prevCard.removeAttribute('data-fg-reel');
+                if (prevCard.style.position === 'relative') {
+                    prevCard.style.removeProperty('position');
+                }
+            }
+        });
+
         // 1. Identify each reel card and ensure full bleed
-        document.querySelectorAll('video').forEach(v => {
-            // Ensure video object-fit cover
-            v.style.setProperty('object-fit', 'cover', 'important');
-            v.style.setProperty('width', '100%', 'important');
-            v.style.setProperty('height', '100%', 'important');
+        allVideos.forEach(v => {
+            // Ensure video object-fit cover without unnecessary style mutations
+            setStyleIfChanged(v, 'object-fit', 'cover', 'important');
+            setStyleIfChanged(v, 'width', '100%', 'important');
+            setStyleIfChanged(v, 'height', '100%', 'important');
 
             // Find closest reel card container
             let card = findReelCardForVideo(v);
-            if (!card) return;
-            // Prevent selecting root page or scroller containers holding multiple reels
-            if (card.tagName === 'MAIN' || card.id === 'react-root' || card.querySelectorAll('video').length > 1) {
+            if (!card || !isSingleReelCardCandidate(card, vh)) {
                 return;
             }
 
             if (!card.hasAttribute('data-fg-reel-card')) {
                 card.setAttribute('data-fg-reel-card', '1');
+            }
+            if (window.getComputedStyle(card).position === 'static') {
+                card.style.setProperty('position', 'relative', 'important');
             }
 
             // Check if this reel is an ad / sponsored
@@ -3537,21 +3943,35 @@
                 }
 
                 if (isSponsored) {
-                    card.setAttribute('data-fg-reel-ad', '1');
-                    card.style.setProperty('visibility', 'hidden', 'important');
-                    card.style.setProperty('pointer-events', 'none', 'important');
-                    v.muted = true;
-                    try { v.pause(); } catch (_) {}
-                    const vr = v.getBoundingClientRect();
-                    if (vr.top >= -vh * 0.4 && vr.bottom <= vh * 1.4) {
-                        const scroller = card.closest('[data-fg-reel-scroller]') || document.querySelector('[data-fg-reel-scroller="1"]');
-                        if (scroller && scroller !== window) {
-                            try { scroller.scrollBy({ top: scroller.clientHeight || vh, behavior: 'instant' }); } catch (_) {}
-                        } else {
-                            try { window.scrollBy({ top: vh, behavior: 'instant' }); } catch (_) {}
+                    const scroller = card.closest('[data-fg-reel-scroller="1"]') || document.querySelector('[data-fg-reel-scroller="1"]');
+                    const canScrollNext = !!scroller && scroller !== window && ((scroller.scrollHeight - (scroller.scrollTop + scroller.clientHeight)) >= Math.round(vh * 0.45));
+                    if (canScrollNext) {
+                        card.setAttribute('data-fg-reel-ad', '1');
+                        card.style.setProperty('visibility', 'hidden', 'important');
+                        card.style.setProperty('pointer-events', 'none', 'important');
+                        v.muted = true;
+                        try { v.pause(); } catch (_) {}
+                        const lastSkip = parseInt(card.dataset.fgAdSkippedAt || '0', 10);
+                        const nowMs = Date.now();
+                        if (nowMs - lastSkip > 1500) {
+                            const vr = v.getBoundingClientRect();
+                            if (vr.top >= -vh * 0.4 && vr.bottom <= vh * 1.4) {
+                                card.dataset.fgAdSkippedAt = String(nowMs);
+                                if (scroller && scroller !== window) {
+                                    try { scroller.scrollBy({ top: scroller.clientHeight || vh, behavior: 'instant' }); } catch (_) {}
+                                } else {
+                                    try { window.scrollBy({ top: vh, behavior: 'instant' }); } catch (_) {}
+                                }
+                            }
                         }
+                        return;
                     }
-                    return;
+                } else if (card.hasAttribute('data-fg-reel-ad')) {
+                    // Clear stale ad hiding if React recycled this card DOM node for an organic reel.
+                    card.removeAttribute('data-fg-reel-ad');
+                    delete card.dataset.fgAdSkippedAt;
+                    card.style.removeProperty('visibility');
+                    card.style.removeProperty('pointer-events');
                 }
             }
 
@@ -3798,12 +4218,105 @@
         } catch (_) {}
     }
 
+    const STORIES_TRAY_STYLE_KEYS = ['display', 'visibility', 'height', 'min-height', 'max-height', 'overflow', 'margin', 'padding'];
+
+    function isHomeFeedPath() {
+        const path = (window.location.pathname || '').toLowerCase().replace(/\/+$/, '') || '/';
+        return path === '/';
+    }
+
+    function isSafeStoriesTrayContainer(el) {
+        if (!el || el === document.body || el === document.documentElement) return false;
+        if (/^(MAIN|NAV|HEADER|ARTICLE|FORM|FOOTER)$/.test(el.tagName) || el.id === 'react-root') return false;
+        if (/^(main|grid|feed|tablist|banner|navigation|dialog|row|gridcell)$/.test(el.getAttribute('role') || '')) return false;
+        if (el.closest('[role="dialog"], [aria-modal="true"], [role="feed"], article, form, nav, [role="navigation"]')) return false;
+        if (el.querySelector('main, nav, header, footer, [role="navigation"], [role="banner"], [role="dialog"], [aria-modal="true"], [role="feed"], article, form, a[href*="/p/"], a[href*="/reel/"], a[href*="/explore"]')) return false;
+        const rect = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+        return !rect || (rect.height <= 220 && rect.top < (window.innerHeight || 800) * 0.5);
+    }
+
+    function hideStoriesTrayElement(el) {
+        if (!el || !isSafeStoriesTrayContainer(el)) return;
+        if (el.getAttribute('data-fg-stories-tray') !== 'true') {
+            const saved = STORIES_TRAY_STYLE_KEYS.map(key => [key, el.style.getPropertyValue(key), el.style.getPropertyPriority(key)]);
+            el.setAttribute('data-fg-stories-tray-style', JSON.stringify(saved));
+        }
+        el.setAttribute('data-fg-stories-tray', 'true');
+        for (const [key, value] of Object.entries({display:'none', visibility:'hidden', height:'0px', minHeight:'0px', maxHeight:'0px', overflow:'hidden', margin:'0px', padding:'0px'})) {
+            el.style.setProperty(key.replace(/[A-Z]/g, m => '-' + m.toLowerCase()), value, 'important');
+        }
+    }
+
+    function restoreStoriesTrayElement(el) {
+        if (!el) return;
+        let saved = [];
+        try { saved = JSON.parse(el.getAttribute('data-fg-stories-tray-style') || '[]'); } catch (_) {}
+        for (const key of STORIES_TRAY_STYLE_KEYS) {
+            const entry = saved.find(item => item[0] === key);
+            if (!entry || !entry[1]) el.style.removeProperty(key);
+            else el.style.setProperty(key, entry[1], entry[2] || '');
+        }
+        el.removeAttribute('data-fg-stories-tray');
+        el.removeAttribute('data-fg-stories-tray-style');
+    }
+
+    function restoreStoriesTray() {
+        document.querySelectorAll('[data-fg-stories-tray="true"]').forEach(restoreStoriesTrayElement);
+    }
+
+    function resolveStoriesTrayContainer(seed) {
+        if (!seed || !isSafeStoriesTrayContainer(seed)) return null;
+        let container = seed.closest('[data-pagelet="story_tray"], [data-testid="story-tray"], ul, [role="list"]');
+        if (!container || !isSafeStoriesTrayContainer(container)) {
+            container = seed;
+        }
+        let climbed = 0;
+        while (climbed < 4 && container.parentElement && isSafeStoriesTrayContainer(container.parentElement)) {
+            const parent = container.parentElement;
+            const siblingsAreSafe = Array.from(parent.children || []).every(child => {
+                if (child === container || child.contains(seed)) return true;
+                if (child.querySelector('article, main, [role="feed"], [role="progressbar"], [aria-busy="true"], a[href*="/p/"], a[href*="/reel/"]')) return false;
+                if (child.matches('[aria-label*="Story by" i], [aria-label*="Your story" i], a[href^="/stories/"]') ||
+                    child.querySelector('[aria-label*="Story by" i], [aria-label*="Your story" i], a[href^="/stories/"]')) {
+                    return true;
+                }
+                const rect = child.getBoundingClientRect ? child.getBoundingClientRect() : null;
+                return !rect || rect.height <= 48;
+            });
+            if (!siblingsAreSafe) break;
+            container = parent;
+            climbed++;
+        }
+        return container;
+    }
+
+    function cleanStoriesTray() {
+        try {
+            if (!(currentSettings.noStories || currentSettings.minimalMode) || !isHomeFeedPath()) {
+                restoreStoriesTray();
+                return;
+            }
+            document.querySelectorAll('[data-fg-stories-tray="true"]').forEach(el => {
+                if (!isSafeStoriesTrayContainer(el)) restoreStoriesTrayElement(el);
+            });
+            const seen = new Set();
+            const addContainer = seed => {
+                const container = resolveStoriesTrayContainer(seed);
+                if (!container || seen.has(container)) return;
+                seen.add(container);
+                hideStoriesTrayElement(container);
+            };
+            document.querySelectorAll('[data-pagelet="story_tray"], [data-testid="story-tray"], [aria-label*="Story by" i], [aria-label*="Your story" i], a[href^="/stories/"]').forEach(addContainer);
+        } catch (_) {}
+    }
+
     function setupDomObservers() {
         if (redirectSplashToLoginIfNeeded()) return;
         if (!document.getElementById(STYLE_ID)) {
             updateGuardrailsCSS();
         }
         hideNav();
+        cleanStoriesTray();
         cleanNotesTray();
         checkStateAndNotify();
         transformLinkModalContentScript();
@@ -3814,6 +4327,7 @@
                 updateGuardrailsCSS();
             }
             hideNav();
+            cleanStoriesTray();
             cleanNotesTray();
             checkStateAndNotify();
             transformLinkModalContentScript();
@@ -4027,7 +4541,7 @@
                path.startsWith('/signup');
     }
 
-    // Share sheet detection.
+    // Share sheet detection (visible dialog/modal portals only; never URL substrings or Reel/Profile UI).
     let shareSheetActive = false;
     let shareSheetCheckInterval = null;
     let lastShareSheetCheckTime = 0;
@@ -4037,20 +4551,23 @@
         if (now - lastShareSheetCheckTime < 150) return;
         lastShareSheetCheckTime = now;
 
-        const shareModals = Array.from(document.querySelectorAll('[role="dialog"], [aria-modal="true"], div[style*="fixed"]')).filter(el => {
-            if (el.getAttribute('data-fg-hide')) return false;
+        const vh = window.innerHeight || 800;
+        const vw = window.innerWidth || 400;
+        const shareModals = Array.from(document.querySelectorAll('[role="dialog"], [aria-modal="true"]')).filter(el => {
+            if (el.getAttribute('data-fg-hide') || el.closest('[aria-hidden="true"], [inert], [data-fg-reel-card], [data-fg-reel-scroller], article')) return false;
             const cs = window.getComputedStyle(el);
+            if (cs.display === 'none' || cs.visibility === 'hidden' || cs.pointerEvents === 'none' || parseFloat(cs.opacity || '1') <= 0.05) return false;
             const rect = el.getBoundingClientRect();
-            return (cs.position === 'fixed' || cs.position === 'absolute') && 
-                   rect.width >= window.innerWidth * 0.8 &&
-                   rect.height >= window.innerHeight * 0.35 &&
-                   (el.querySelector('input[placeholder*="Search" i], [aria-label*="Close" i], svg[aria-label*="Close" i]') ||
-                    (el.innerText && (el.innerText.includes('Share') || el.innerText.includes('Copy link'))));
+            const isOnScreen = rect.top < vh - 10 && rect.bottom > 10 && rect.left < vw - 10 && rect.right > 10;
+            if (!isOnScreen) return false;
+            return rect.width >= vw * 0.7 &&
+                   rect.height >= vh * 0.25 &&
+                   !!el.querySelector('input[placeholder*="Search" i], [aria-label*="Close" i], svg[aria-label*="Close" i]');
         });
-        
+
         const wasActive = shareSheetActive;
         shareSheetActive = shareModals.length > 0;
-        
+
         if (wasActive !== shareSheetActive) {
             console.log('[FocusGram] Share sheet state changed:', shareSheetActive);
             checkStateAndNotify();
@@ -4070,29 +4587,6 @@
             shareSheetCheckInterval = null;
         }
     }
-
-    try {
-        const fetchDesc = Object.getOwnPropertyDescriptor(window, 'fetch');
-        if (!fetchDesc || fetchDesc.writable || fetchDesc.configurable) {
-            const originalFetch = window.fetch.bind(window);
-            Object.defineProperty(window, 'fetch', {
-                configurable: true,
-                writable: true,
-                value: function(...args) {
-                    const url = typeof args[0] === 'string' ? args[0] : (args[0]?.url || '');
-
-                    if (url.includes('share') || url.includes('direct_share') || url.includes('direct/share')) {
-                        console.log('[FocusGram] Share API detected:', url);
-                        shareSheetActive = true;
-                        checkStateAndNotify();
-                        startShareSheetMonitoring();
-                    }
-
-                    return originalFetch.apply(this, args);
-                }
-            });
-        }
-    } catch (_) {}
 
     // Unblur reveal engine (tap and 350ms hold).
     const HOLD_MS = 350, MOVE_TOL = 24;
@@ -4304,20 +4798,23 @@
         let author = '';
         let reelShortcode = '';
 
+        // Prefer authoritative URL shortcode first so vertical scrolls never stick to an ancestor card's first link.
+        const urlMatch = /\/(?:reel|reels)\/([A-Za-z0-9_-]{4,})/.exec(window.location.pathname);
+        if (urlMatch && !['reels', 'reel', 'audio', 'videos', 'clips', 'explore', 'home', 'direct', 'stories'].includes(urlMatch[1].toLowerCase())) {
+            reelShortcode = urlMatch[1];
+        }
+
         if (activeVideo) {
             thumbnailUrl = activeVideo.getAttribute('poster') || '';
-            let card = activeVideo.closest('article, section, div[role="presentation"]') || activeVideo.parentElement;
-            while (card && card !== document.body && card !== document.documentElement) {
-                if (card.tagName === 'ARTICLE' || card.tagName === 'SECTION') break;
-                if (card.getBoundingClientRect().height > window.innerHeight * 0.5) break;
-                card = card.parentElement;
-            }
+            const card = findReelCardForVideo(activeVideo);
 
-            if (card) {
-                const link = card.querySelector('a[href*="/reel/"], a[href*="/p/"], a[href*="/reels/"]');
-                if (link && link.href) {
-                    const lm = /\/(?:reel|reels|p)\/([A-Za-z0-9_-]{5,})/.exec(link.href);
-                    if (lm) reelShortcode = lm[1];
+            if (card && !card.hasAttribute('data-fg-reel-scroller') && card.querySelectorAll('video').length <= 1) {
+                if (!reelShortcode) {
+                    const link = card.querySelector('a[href*="/reel/"], a[href*="/p/"], a[href*="/reels/"]');
+                    if (link && link.href) {
+                        const lm = /\/(?:reel|reels|p)\/([A-Za-z0-9_-]{5,})/.exec(link.href);
+                        if (lm) reelShortcode = lm[1];
+                    }
                 }
 
                 const authorEl = card.querySelector('header a[role="link"], a[role="link"][href^="/"]:not([href*="/audio/"]):not([href*="/reel"]), header h2, header h3, header span[dir="auto"]');
@@ -4341,13 +4838,6 @@
             }
         }
 
-        if (!reelShortcode) {
-            const urlMatch = /\/(?:reel|reels|p)\/([A-Za-z0-9_-]{5,})/.exec(window.location.pathname);
-            if (urlMatch && videos.length <= 1) {
-                reelShortcode = urlMatch[1];
-            }
-        }
-
         if (!title && !author && videos.length <= 1) {
             const ogTitle = document.querySelector('meta[property="og:title"]');
             if (ogTitle && ogTitle.content) title = ogTitle.content.trim();
@@ -4361,21 +4851,18 @@
             if (!thumbnailUrl && ogImage && ogImage.content) thumbnailUrl = ogImage.content.trim();
         }
 
-        const effectiveUrl = reelShortcode ? `https://www.instagram.com/reel/${reelShortcode}/` : url;
-        const dedupeKey = `${reelShortcode || author || ''}___${title || ''}`;
-
-        if (!title && !author && !reelShortcode) {
-            return;
-        }
+        if (!reelShortcode) return;
+        const effectiveUrl = `https://www.instagram.com/reel/${reelShortcode}/`;
+        const dedupeKey = `${reelShortcode}___${author}___${title}`;
 
         if (lastExtractedReelKey === dedupeKey) return;
         lastExtractedReelKey = dedupeKey;
 
         postToNative({
-            action: 'reelViewed',
-            type: 'reelViewed',
+            action: 'reelWatched',
+            type: 'meta',
             url: effectiveUrl,
-            code: reelShortcode || (author ? `reel_${author.toLowerCase()}` : ''),
+            code: reelShortcode,
             title: title || '',
             author: author || '',
             thumbnailUrl: thumbnailUrl || ''
@@ -4385,48 +4872,48 @@
 
     function isBottomSheetOpen() {
         try {
+            const path = window.location.pathname.toLowerCase();
             const vh = window.innerHeight;
             const vw = window.innerWidth;
             const bodyText = document.body ? (document.body.innerText || '') : '';
 
-            // 1. Unconditional check for note reply sheets
-            if (bodyText.includes('shared a note') || bodyText.includes('shared notes')) {
+            // 1. Note reply sheets live under Direct.
+            if (path.startsWith('/direct') && (bodyText.includes('shared a note') || bodyText.includes('shared notes'))) {
                 return true;
             }
 
-            // 2. Unconditional check for "Send message" composer pill when in Direct inbox
-            if (window.location.pathname.startsWith('/direct') && bodyText.includes('Send message')) {
+            // 2. "Send message" composer pill when in Direct inbox
+            if (path.startsWith('/direct') && bodyText.includes('Send message')) {
                 return true;
             }
 
-            // 3. Check for bottom sheets docked at viewport bottom
-            const candidates = document.querySelectorAll('div[style*="fixed"], div[style*="absolute"], body > div, [role="dialog"], [aria-modal="true"], section');
+            // 3. Check only actual on-screen overlay/sheet containers, never off-screen portals, profile sections, or reel ad cards.
+            const candidates = document.querySelectorAll('[role="dialog"], [aria-modal="true"], body > div');
             for (let i = 0; i < candidates.length; i++) {
                 const el = candidates[i];
                 if (el.getAttribute('data-fg-hide') || el.hasAttribute('data-focusgram-hidden-bottom-bar')) continue;
                 if (el.id === 'react-root' || el.tagName === 'MAIN' || el.tagName === 'BODY' || el.tagName === 'HTML') continue;
-                
+                if (el.closest('[data-fg-reel-card], [data-fg-reel-scroller], article, [aria-hidden="true"], [inert]')) continue;
+
                 const cs = window.getComputedStyle(el);
-                if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity || '1') < 0.1) continue;
-                if (cs.position !== 'fixed' && cs.position !== 'absolute') continue;
+                if (cs.display === 'none' || cs.visibility === 'hidden' || cs.pointerEvents === 'none' || parseFloat(cs.opacity || '1') < 0.1) continue;
+                if (cs.position !== 'fixed') continue;
 
                 const rect = el.getBoundingClientRect();
-                // Docked at bottom, taller than 100px (not a navbar), doesn't start at top of screen
-                if (rect.bottom >= vh - 25 && rect.top >= 60 && rect.height >= 100 && rect.width >= vw * 0.70) {
-                    return true;
+                if (rect.top >= 60 && rect.top < vh - 80 && rect.bottom > 80 && rect.bottom >= vh - 25 && rect.height >= 120 && rect.width >= vw * 0.70) {
+                    const isExplicitModal = el.matches('[role="dialog"], [aria-modal="true"]');
+                    if (isExplicitModal || el.querySelector('input, textarea, form, button, [role="button"], a[href]')) {
+                        return true;
+                    }
                 }
             }
 
-            // 4. Any visible text input located in the lower half of viewport
-            const inputs = document.querySelectorAll('input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="file"]), textarea, [contenteditable="true"], [role="textbox"]');
-            for (let i = 0; i < inputs.length; i++) {
-                const inp = inputs[i];
-                if (inp.offsetParent === null && inp.offsetWidth === 0 && inp.offsetHeight === 0) continue;
-                const rect = inp.getBoundingClientRect();
-                if (rect.width > 0 && rect.height > 0) {
-                    if (rect.top > vh * 0.40 && rect.bottom <= vh + 80) {
-                        return true;
-                    }
+            // 4. Only focused inputs in the lower half of the viewport (avoids unfocused ad/search forms).
+            const active = document.activeElement;
+            if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.isContentEditable || active.getAttribute('role') === 'textbox')) {
+                const rect = active.getBoundingClientRect();
+                if (rect.width > 0 && rect.height > 0 && rect.top > vh * 0.40 && rect.bottom <= vh + 80) {
+                    return true;
                 }
             }
         } catch (_) {}
@@ -4449,75 +4936,57 @@
             return true;
         }
 
-        // 3. Direct DOM structure checks for Comments modal/sheet & Share sheets
-        try {
-            const headings = document.querySelectorAll('[role="heading"], h1, h2, h3, div[aria-level="1"]');
-            for (let i = 0; i < headings.length; i++) {
-                const hText = (headings[i].textContent || '').trim().toLowerCase();
-                if (hText === 'comments' || hText === 'share' || hText === 'share to') {
-                    return true;
-                }
-            }
-            if (document.querySelector('div._ac76, div._ac78, div._ac7o, input[placeholder*="comment" i], textarea[placeholder*="comment" i], [aria-label*="Add a comment" i], textarea[placeholder*="Add a comment"], input[aria-label*="comment" i]')) {
-                return true;
-            }
-        } catch (_) {}
+        const vh = window.innerHeight || 800;
+        const vw = window.innerWidth || 400;
 
-        // 4. Scan rendered text for Comments, Share, Note sheets, and Create modals
-        try {
-            const bodyText = document.body ? (document.body.innerText || '') : '';
-            if (bodyText) {
-                if (bodyText.includes('shared a note') || bodyText.includes('shared notes')) {
-                    return true;
-                }
-
-                // Comments modal detection: "Comments" AND ("Add a comment..." / "Add a comment" / "Add comment")
-                const hasComments = bodyText.includes('Comments') || /Comments\b/i.test(bodyText);
-                const hasCommentInput = bodyText.includes('Add a comment') ||
-                                        bodyText.includes('Add a comment…') ||
-                                        bodyText.includes('Add comment') ||
-                                        !!document.querySelector('input[placeholder*="comment" i], textarea[placeholder*="comment" i], [aria-label*="Add a comment" i]');
-                if (hasComments && hasCommentInput) {
-                    return true;
-                }
-
-                // Share modal detection: ("Share" OR "Share to") AND ("Search" OR "Copy link" OR "Copy Link")
-                const hasShare = bodyText.includes('Share to') || /\bShare\b/i.test(bodyText);
-                const hasShareAction = bodyText.includes('Copy link') ||
-                                       bodyText.includes('Copy Link') ||
-                                       (hasShare && bodyText.includes('Search'));
-                if (hasShare && hasShareAction) {
-                    return true;
-                }
-
-                // Create (+) modal: Post & Story options
-                if ((bodyText.includes('Post') && bodyText.includes('Story')) && document.querySelector('form input[type="file"], [role="dialog"] input[type="file"]')) {
-                    return true;
-                }
-            }
-        } catch (_) {}
-
-        // 5. Check for role="dialog", role="menu", or aria-modal="true" elements that are visible
+        // 3. Direct DOM checks for real on-screen Comments / Share dialogs (skip off-screen portals, tooltips, & ad DOM).
         const dialogs = document.querySelectorAll('[role="dialog"], [role="menu"], [aria-modal="true"]');
+        let hasVisibleDialog = false;
         for (let i = 0; i < dialogs.length; i++) {
             const d = dialogs[i];
+            if (d.closest('[aria-hidden="true"], [inert]')) continue;
             const cs = window.getComputedStyle(d);
             const ariaHidden = d.getAttribute('aria-hidden');
-            if (cs.display !== 'none' && cs.visibility !== 'hidden' && ariaHidden !== 'true') {
-                return true;
+            if (cs.display === 'none' || cs.visibility === 'hidden' || cs.pointerEvents === 'none' || ariaHidden === 'true') continue;
+            if (parseFloat(cs.opacity || '1') <= 0.05) continue;
+            const rect = d.getBoundingClientRect();
+            const isOnScreen = rect.top < vh - 10 && rect.bottom > 10 && rect.left < vw - 10 && rect.right > 10;
+            if (!isOnScreen) continue;
+            if ((rect.width >= 120 && rect.height >= 60) || (rect.width > 10 && rect.height > 10 && d.querySelector('input, textarea, form'))) {
+                hasVisibleDialog = true;
+                break;
             }
         }
+        if (hasVisibleDialog) {
+            return true;
+        }
 
-        // 6. Share sheet API detection
+        try {
+            const commentEls = document.querySelectorAll('[role="dialog"] input[placeholder*="comment" i], [role="dialog"] textarea[placeholder*="comment" i], [aria-modal="true"] input[placeholder*="comment" i], [aria-modal="true"] textarea[placeholder*="comment" i]');
+            for (let i = 0; i < commentEls.length; i++) {
+                const c = commentEls[i];
+                if (c.closest('[aria-hidden="true"], [inert]')) continue;
+                const cs = window.getComputedStyle(c);
+                if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity || '1') <= 0.05) continue;
+                const r = c.getBoundingClientRect();
+                if (r.width > 10 && r.height > 10 && r.top < vh && r.bottom > 0) {
+                    return true;
+                }
+            }
+        } catch (_) {}
+
+        // 4. Share sheet API detection
         if (shareSheetActive) {
             return true;
         }
 
-        // 7. Scroll lock on body (exclude Direct inbox so inbox is not mistaken for a modal)
+        // 5. Scroll lock on body only when paired with a visible modal backdrop/dialog (prevents random nav vanishes on Profile/Feed/Reels).
         if (!path.startsWith('/direct') && document.body) {
-            const bodyOverflow = getComputedStyle(document.body).overflow;
-            if (bodyOverflow === "hidden" || bodyOverflow === "hidden auto") {
-                return true;
+            if (!path.startsWith('/reel')) {
+                const bodyOverflow = getComputedStyle(document.body).overflow;
+                if ((bodyOverflow === "hidden" || bodyOverflow === "hidden auto") && hasVisibleDialog) {
+                    return true;
+                }
             }
         }
 
@@ -5127,6 +5596,7 @@
             try {
                 window.dispatchEvent(new CustomEvent('focusgram:urlchange', { detail: currentUrl }));
             } catch (_) {}
+            cleanStoriesTray();
             cleanNotesTray();
             evaluateChatLockState();
             checkAndTrackActiveReel();
@@ -5778,6 +6248,8 @@
                 postToNative({ action: 'bioInputFocused', focused: false });
             }
             updateGuardrailsCSS();
+            cleanStoriesTray();
+            cleanNotesTray();
             syncGhostSettings();
             syncChatLockSettings(msg.settings);
             return;
@@ -6904,6 +7376,8 @@
                 postToNative({ action: 'bioInputFocused', focused: false });
             }
             updateGuardrailsCSS();
+            cleanStoriesTray();
+            cleanNotesTray();
             syncGhostSettings();
         }
 
@@ -7080,6 +7554,8 @@
             }
             updateGuardrailsCSS();
             hideNav();
+            cleanStoriesTray();
+            cleanNotesTray();
             syncGhostSettings();
             syncChatLockSettings(response.settings);
         }
@@ -7144,45 +7620,26 @@
         subtree: false
     });
 
-    // Watch for body class/style changes that indicate theme changes
+    // Watch for body class/style changes that indicate theme changes (defer at document_start until body exists)
     const bodyThemeObserver = new MutationObserver(() => {
         setTimeout(detectAndSendTheme, 100);
     });
-    bodyThemeObserver.observe(document.body, {
-        attributes: true,
-        attributeFilter: ['class', 'style', 'data-theme'],
-        subtree: false
-    });
-
-    // Trigger scroll events and click sentinels so infinite scroll continues after ad removal.
-    let lastInfiniteCheck = 0;
-    function checkAndTriggerInfiniteScroll() {
-        const now = Date.now();
-        if (now - lastInfiniteCheck < 400) return;
-        lastInfiniteCheck = now;
-
+    const attachBodyThemeObserver = () => {
+        if (!document.body) return;
         try {
-            const scrollY = window.scrollY || window.pageYOffset || document.documentElement.scrollTop || 0;
-            const windowHeight = window.innerHeight;
-            const scrollHeight = document.documentElement.scrollHeight || document.body.scrollHeight || 0;
-
-            if (scrollY + windowHeight >= scrollHeight - 1500) {
-                window.dispatchEvent(new Event('scroll'));
-                document.dispatchEvent(new Event('scroll'));
-
-                const sentinels = document.querySelectorAll('a, button, [role="button"], div[tabindex="0"]');
-                for (let i = 0; i < sentinels.length; i++) {
-                    const text = (sentinels[i].textContent || '').trim().toLowerCase();
-                    if (text === 'view older posts' || text === 'see older posts' || text === 'load more' || text === 'load older posts') {
-                        sentinels[i].click();
-                        break;
-                    }
-                }
-            }
+            bodyThemeObserver.observe(document.body, {
+                attributes: true,
+                attributeFilter: ['class', 'style', 'data-theme'],
+                subtree: false
+            });
         } catch (_) {}
+    };
+    if (document.body) {
+        attachBodyThemeObserver();
+    } else {
+        document.addEventListener('DOMContentLoaded', attachBodyThemeObserver, { once: true });
     }
 
-    let infiniteScrollTimer = null;
     window.addEventListener('scroll', () => {
         if (infiniteScrollTimer) clearTimeout(infiniteScrollTimer);
         infiniteScrollTimer = setTimeout(checkAndTriggerInfiniteScroll, 180);

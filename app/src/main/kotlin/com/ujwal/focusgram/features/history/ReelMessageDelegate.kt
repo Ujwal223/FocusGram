@@ -1,6 +1,7 @@
 package com.ujwal.focusgram.features.history
 
 import org.json.JSONObject
+import org.mozilla.gecko.util.GeckoBundle
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.WebExtension
 
@@ -26,7 +27,7 @@ class ReelMessageDelegate(private val history: ReelHistory) : WebExtension.Messa
         sender: WebExtension.MessageSender,
     ): GeckoResult<Any>? {
         val count = handlePayload(message) ?: return null
-        return GeckoResult.fromValue(JSONObject().put("count", count))
+        return GeckoResult.fromValue(GeckoBundle(1).apply { putInt("count", count) })
     }
 
     private fun handlePayload(message: Any): Int? {

@@ -74,11 +74,13 @@ class FocusGramApp : Application() {
                         !settings.isMigrationDeclined &&
                         com.ujwal.focusgram.core.datastore.LegacyUpdateDetector.hasLegacyData(this@FocusGramApp)
 
-                    if (!updateNoticePending && !settings.isFirstRun) {
+                    if (!updateNoticePending && !settings.isFirstRun && settings.hasLoggedIn) {
+                        manager.sessionManager.setAuthenticated(true)
                         val initialUrl = com.ujwal.focusgram.core.engine.GeckoSessionManager.resolveStartupUrl(settings)
                         manager.sessionManager.openAndLoad(initialUrl)
                         Log.i(TAG, "GeckoRuntime, session, and startup page preloaded successfully.")
                     } else {
+                        manager.sessionManager.setAuthenticated(settings.hasLoggedIn)
                         manager.sessionManager.openSessionWithoutLoading()
                         Log.i(TAG, "GeckoRuntime & Content Blocker initialized successfully; session held in standby mode.")
                     }

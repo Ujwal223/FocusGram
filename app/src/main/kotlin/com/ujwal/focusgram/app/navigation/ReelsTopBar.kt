@@ -44,7 +44,8 @@ fun ReelsTopBar(
     onDownloadClick: () -> Unit,
     modifier: Modifier = Modifier,
     watchedCount: Int = 0,
-    isDownloadEnabled: Boolean = false
+    isDownloadEnabled: Boolean = false,
+    reelsLimitText: String? = null
 ) {
     AnimatedVisibility(
         visible = isVisible,
@@ -91,8 +92,13 @@ fun ReelsTopBar(
                         .padding(horizontal = 10.dp, vertical = 4.dp),
                     contentAlignment = Alignment.Center
                 ) {
+                    val pillText = if (!reelsLimitText.isNullOrBlank()) {
+                        "$watchedCount watched · $reelsLimitText"
+                    } else {
+                        "$watchedCount watched"
+                    }
                     Text(
-                        text = "$watchedCount watched",
+                        text = pillText,
                         color = Color(0xEEFFFFFF),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium

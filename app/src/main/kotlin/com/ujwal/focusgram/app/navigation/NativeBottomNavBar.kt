@@ -125,7 +125,8 @@ fun NativeBottomNavBar(
     onRefreshReels: () -> Unit = {},
     onRefreshPage: () -> Unit = {},
     onDoubleTapTab: ((NavTab) -> Unit)? = null,
-    onProfileLongPress: (() -> Unit)? = null
+    onProfileLongPress: (() -> Unit)? = null,
+    onInterceptTabClick: ((NavTab) -> Boolean)? = null
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -513,6 +514,9 @@ fun NativeBottomNavBar(
                                                 when (tab) {
                                                     NavTab.SETTINGS -> onOpenSettings()
                                                     else -> {
+                                                        if (onInterceptTabClick?.invoke(tab) == true) {
+                                                            return@detectTapGestures
+                                                        }
                                                         if (!isSelected) {
                                                             onNavigate(tab.targetPath)
                                                             onNavClick?.invoke(tab.targetKey)

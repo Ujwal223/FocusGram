@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
+import org.mozilla.gecko.util.GeckoBundle
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoSession
@@ -84,9 +85,10 @@ class ExtensionManager(private val runtime: GeckoRuntime) {
                         .put("action", "updateSettings")
                         .put("settings", buildSettingsJson(cachedSettings))
                         .put("revealMode", cachedSettings.unblurMode)
-                    return GeckoResult.fromValue(response)
+                    val bundle = try { GeckoBundle.fromJSONObject(response) } catch (_: Exception) { null }
+                    return bundle?.let { GeckoResult.fromValue(it) }
                 }
-                return GeckoResult.fromValue(JSONObject().put("status", "ok"))
+                return null
             }
 
             override fun onConnect(port: WebExtension.Port) {

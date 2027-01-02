@@ -36,6 +36,7 @@ data class FocusSettings(
     val dailyLimitMinutes: Int = 60,
     val dailyLimitAdClaimedDate: String = "",
     val dailyLimitExtensionsCount: Int = 0,
+    val reelsSessionTimerEnabled: Boolean = true,
 
     val grayscaleEnabled: Boolean = false,
     val smoothScroll120Hz: Boolean = true,
@@ -82,6 +83,15 @@ data class FocusSettings(
     val activeSessionReelsWatched: Int = 0,
     val activeSessionReelCodes: Set<String> = emptySet(),
     val activeSessionIsActive: Boolean = false,
+
+    val reelsSessionStatus: String = "not_started", // "not_started", "active", "exhausted"
+    val reelsSessionMode: String = "time", // "time" or "count"
+    val reelsSessionLimitMinutes: Int = 0,
+    val reelsSessionRemainingSeconds: Int = 0,
+    val reelsSessionElapsedSeconds: Int = 0,
+    val reelsSessionLimitCount: Int = 0,
+    val reelsSessionBaseWatchedCount: Int = 0,
+    val reelsSessionExtensionsUsed: Int = 0,
 
     val hasSeenGestureGuide: Boolean = false,
     val hasLoggedIn: Boolean = false,

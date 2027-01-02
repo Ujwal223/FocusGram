@@ -1376,6 +1376,15 @@ private fun GuardrailsSubpage(
                             showCooldownModal = true
                         }
                     },
+                    showDivider = true
+                )
+                IOSSettingsRow(
+                    title = "Reels Session Timer",
+                    subtitle = "Ask for a time or reel-count limit before watching Reels",
+                    icon = Icons.Default.PlayArrow,
+                    iconBgColor = IOSPurple,
+                    checked = settings.reelsSessionTimerEnabled,
+                    onCheckedChange = { scope.launch { repository.setReelsSessionTimerEnabled(it) } },
                     showDivider = false
                 )
             }

@@ -75,6 +75,7 @@ class SettingsRepository(private val context: Context) {
             dailyLimitMinutes = prefs[KEY_DAILY_LIMIT_MINUTES] ?: 60,
             dailyLimitAdClaimedDate = prefs[KEY_DAILY_LIMIT_AD_DATE] ?: "",
             dailyLimitExtensionsCount = prefs[KEY_DAILY_LIMIT_EXTENSIONS_COUNT] ?: 0,
+            reelsSessionTimerEnabled = prefs[KEY_REELS_SESSION_TIMER_ENABLED] ?: true,
 
             grayscaleEnabled = prefs[KEY_GRAYSCALE_ENABLED] ?: false,
             smoothScroll120Hz = prefs[KEY_SMOOTH_SCROLL_120HZ] ?: true,
@@ -125,6 +126,15 @@ class SettingsRepository(private val context: Context) {
             activeSessionReelsWatched = prefs[KEY_ACTIVE_SESSION_REELS_WATCHED] ?: 0,
             activeSessionReelCodes = prefs[KEY_ACTIVE_SESSION_REEL_CODES] ?: emptySet(),
             activeSessionIsActive = prefs[KEY_ACTIVE_SESSION_IS_ACTIVE] ?: false,
+
+            reelsSessionStatus = prefs[KEY_REELS_SESSION_STATUS] ?: "not_started",
+            reelsSessionMode = prefs[KEY_REELS_SESSION_MODE] ?: "time",
+            reelsSessionLimitMinutes = prefs[KEY_REELS_SESSION_LIMIT_MINUTES] ?: 0,
+            reelsSessionRemainingSeconds = prefs[KEY_REELS_SESSION_REMAINING_SECONDS] ?: 0,
+            reelsSessionElapsedSeconds = prefs[KEY_REELS_SESSION_ELAPSED_SECONDS] ?: 0,
+            reelsSessionLimitCount = prefs[KEY_REELS_SESSION_LIMIT_COUNT] ?: 0,
+            reelsSessionBaseWatchedCount = prefs[KEY_REELS_SESSION_BASE_WATCHED_COUNT] ?: 0,
+            reelsSessionExtensionsUsed = prefs[KEY_REELS_SESSION_EXTENSIONS_USED] ?: 0,
 
             hasSeenGestureGuide = prefs[KEY_HAS_SEEN_GESTURE_GUIDE] ?: false,
             hasLoggedIn = prefs[KEY_HAS_LOGGED_IN] ?: false,
@@ -248,6 +258,7 @@ class SettingsRepository(private val context: Context) {
     suspend fun setSmoothScroll120Hz(enabled: Boolean) = setBoolean(KEY_SMOOTH_SCROLL_120HZ, enabled)
     suspend fun setCooldownMinutes(minutes: Int) = setInt(KEY_COOLDOWN_MINUTES, minutes)
     suspend fun setDailyLimitMinutes(minutes: Int) = setInt(KEY_DAILY_LIMIT_MINUTES, minutes)
+    suspend fun setReelsSessionTimerEnabled(enabled: Boolean) = setBoolean(KEY_REELS_SESSION_TIMER_ENABLED, enabled)
 
     suspend fun extendDailyLimit5Minutes(today: String) {
         context.dataStore.edit { prefs ->
@@ -292,6 +303,49 @@ class SettingsRepository(private val context: Context) {
             prefs[KEY_ACTIVE_SESSION_ELAPSED_SECONDS] = 0
             prefs[KEY_ACTIVE_SESSION_REELS_WATCHED] = 0
             prefs[KEY_ACTIVE_SESSION_REEL_CODES] = emptySet()
+            prefs[KEY_REELS_SESSION_STATUS] = "not_started"
+            prefs[KEY_REELS_SESSION_MODE] = "time"
+            prefs[KEY_REELS_SESSION_LIMIT_MINUTES] = 0
+            prefs[KEY_REELS_SESSION_REMAINING_SECONDS] = 0
+            prefs[KEY_REELS_SESSION_ELAPSED_SECONDS] = 0
+            prefs[KEY_REELS_SESSION_LIMIT_COUNT] = 0
+            prefs[KEY_REELS_SESSION_BASE_WATCHED_COUNT] = 0
+            prefs[KEY_REELS_SESSION_EXTENSIONS_USED] = 0
+        }
+    }
+
+    suspend fun saveReelsSession(
+        status: String,
+        mode: String,
+        limitMinutes: Int,
+        remainingSeconds: Int,
+        elapsedSeconds: Int,
+        limitCount: Int,
+        baseWatchedCount: Int,
+        extensionsUsed: Int
+    ) {
+        context.dataStore.edit { prefs ->
+            prefs[KEY_REELS_SESSION_STATUS] = status
+            prefs[KEY_REELS_SESSION_MODE] = mode
+            prefs[KEY_REELS_SESSION_LIMIT_MINUTES] = limitMinutes
+            prefs[KEY_REELS_SESSION_REMAINING_SECONDS] = remainingSeconds
+            prefs[KEY_REELS_SESSION_ELAPSED_SECONDS] = elapsedSeconds
+            prefs[KEY_REELS_SESSION_LIMIT_COUNT] = limitCount
+            prefs[KEY_REELS_SESSION_BASE_WATCHED_COUNT] = baseWatchedCount
+            prefs[KEY_REELS_SESSION_EXTENSIONS_USED] = extensionsUsed
+        }
+    }
+
+    suspend fun clearReelsSession() {
+        context.dataStore.edit { prefs ->
+            prefs[KEY_REELS_SESSION_STATUS] = "not_started"
+            prefs[KEY_REELS_SESSION_MODE] = "time"
+            prefs[KEY_REELS_SESSION_LIMIT_MINUTES] = 0
+            prefs[KEY_REELS_SESSION_REMAINING_SECONDS] = 0
+            prefs[KEY_REELS_SESSION_ELAPSED_SECONDS] = 0
+            prefs[KEY_REELS_SESSION_LIMIT_COUNT] = 0
+            prefs[KEY_REELS_SESSION_BASE_WATCHED_COUNT] = 0
+            prefs[KEY_REELS_SESSION_EXTENSIONS_USED] = 0
         }
     }
 
@@ -545,6 +599,16 @@ class SettingsRepository(private val context: Context) {
         val KEY_ACTIVE_SESSION_REELS_WATCHED = intPreferencesKey("active_session_reels_watched")
         val KEY_ACTIVE_SESSION_REEL_CODES = stringSetPreferencesKey("active_session_reel_codes")
         val KEY_ACTIVE_SESSION_IS_ACTIVE = booleanPreferencesKey("active_session_is_active")
+
+        val KEY_REELS_SESSION_TIMER_ENABLED = booleanPreferencesKey("reels_session_timer_enabled")
+        val KEY_REELS_SESSION_STATUS = stringPreferencesKey("reels_session_status")
+        val KEY_REELS_SESSION_MODE = stringPreferencesKey("reels_session_mode")
+        val KEY_REELS_SESSION_LIMIT_MINUTES = intPreferencesKey("reels_session_limit_minutes")
+        val KEY_REELS_SESSION_REMAINING_SECONDS = intPreferencesKey("reels_session_remaining_seconds")
+        val KEY_REELS_SESSION_ELAPSED_SECONDS = intPreferencesKey("reels_session_elapsed_seconds")
+        val KEY_REELS_SESSION_LIMIT_COUNT = intPreferencesKey("reels_session_limit_count")
+        val KEY_REELS_SESSION_BASE_WATCHED_COUNT = intPreferencesKey("reels_session_base_watched_count")
+        val KEY_REELS_SESSION_EXTENSIONS_USED = intPreferencesKey("reels_session_extensions_used")
 
         val KEY_APP_ICON = stringPreferencesKey("app_icon")
         val KEY_CUSTOM_ICONS_ENABLED = booleanPreferencesKey("custom_icons_enabled")

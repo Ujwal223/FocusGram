@@ -65,7 +65,7 @@
         if (node.ad_header_style && node.ad_header_style !== 'none') {
             return true;
         }
-        if (typename === 'GraphAdStory' || typename.includes('Ad')) {
+        if (typename === 'GraphAdStory' || /^(?:XDT)?GraphAd|Ads(?:Unit|Media|Item)?$|AdStory/i.test(typename)) {
             return true;
         }
 
@@ -129,36 +129,46 @@
     }
 
     function filterList(list) {
-        if (!Array.isArray(list)) return list;
-        return list.filter(item => {
+        if (!Array.isArray(list)) return { list: list, changed: false };
+        const filtered = list.filter(item => {
             if (!item) return false;
             const target = unwrapNode(item);
             return !shouldFilterNode(target);
         });
+        return { list: filtered, changed: filtered.length !== list.length };
     }
 
     function walkAndFilter(obj, visited = new Set()) {
-        if (!obj || typeof obj !== 'object' || visited.has(obj)) return;
+        if (!obj || typeof obj !== 'object' || visited.has(obj)) return false;
         visited.add(obj);
+        let modified = false;
 
         if (Array.isArray(obj)) {
             for (let i = 0; i < obj.length; i++) {
-                walkAndFilter(obj[i], visited);
+                if (walkAndFilter(obj[i], visited)) modified = true;
             }
-            return;
+            return modified;
         }
 
         if (obj.edges && Array.isArray(obj.edges)) {
-            obj.edges = filterList(obj.edges);
+            const res = filterList(obj.edges);
+            obj.edges = res.list;
+            if (res.changed) modified = true;
         }
         if (obj.items && Array.isArray(obj.items)) {
-            obj.items = filterList(obj.items);
+            const res = filterList(obj.items);
+            obj.items = res.list;
+            if (res.changed) modified = true;
         }
         if (obj.feed_items && Array.isArray(obj.feed_items)) {
-            obj.feed_items = filterList(obj.feed_items);
+            const res = filterList(obj.feed_items);
+            obj.feed_items = res.list;
+            if (res.changed) modified = true;
         }
         if (obj.tray && Array.isArray(obj.tray)) {
-            obj.tray = filterList(obj.tray);
+            const res = filterList(obj.tray);
+            obj.tray = res.list;
+            if (res.changed) modified = true;
         }
 
         for (const key in obj) {
@@ -167,10 +177,11 @@
             if (Object.prototype.hasOwnProperty.call(obj, key) && key !== '__typename') {
                 const val = obj[key];
                 if (val && typeof val === 'object') {
-                    walkAndFilter(val, visited);
+                    if (walkAndFilter(val, visited)) modified = true;
                 }
             }
         }
+        return modified;
     }
 
     window.__fg_media_harvest = window.__fg_media_harvest || {};
@@ -563,8 +574,7 @@
 
             let adModified = false;
             if (config && config.blockAds !== false) {
-                walkAndFilter(data);
-                adModified = true;
+                adModified = walkAndFilter(data);
             }
 
             if (!directModified && !adModified) {

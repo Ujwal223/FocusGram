@@ -133,6 +133,9 @@ import com.ujwal.focusgram.pages.reels_history.ReelsHistoryScreen
 import com.ujwal.focusgram.app.navigation.NativeBottomNavBar
 import com.ujwal.focusgram.app.navigation.ReelsTopBar
 import com.ujwal.focusgram.features.session.AppSessionPicker
+import com.ujwal.focusgram.features.session.ReelsSessionExhaustedDialog
+import com.ujwal.focusgram.features.session.ReelsSessionLimits
+import com.ujwal.focusgram.features.session.ReelsSessionPicker
 import com.ujwal.focusgram.pages.daily_limit_gate.DailyLimitGateScreen
 import com.ujwal.focusgram.pages.session_exhausted.SessionExhaustedScreen
 import com.ujwal.focusgram.core.utils.TimeFormatters
@@ -530,6 +533,67 @@ fun FocusGramApp() {
     var sessionExtensionsUsed by remember { mutableIntStateOf(0) }
     val sessionExtensionsRemaining = (3 - sessionExtensionsUsed).coerceAtLeast(0)
     var isSessionExhausted by remember { mutableStateOf(false) }
+
+    val shouldRestoreReels = initialSettings.activeSessionIsActive && initialSettings.activeSessionRemainingSeconds > 0
+    var reelsSessionStatus by rememberSaveable {
+        mutableStateOf(if (shouldRestoreReels) initialSettings.reelsSessionStatus else "not_started")
+    }
+    var reelsSessionMode by rememberSaveable {
+        mutableStateOf(if (shouldRestoreReels) initialSettings.reelsSessionMode else "time")
+    }
+    var reelsSessionLimitMinutes by rememberSaveable {
+        mutableIntStateOf(if (shouldRestoreReels) initialSettings.reelsSessionLimitMinutes else 0)
+    }
+    var reelsSessionRemainingSeconds by rememberSaveable {
+        mutableIntStateOf(if (shouldRestoreReels) initialSettings.reelsSessionRemainingSeconds else 0)
+    }
+    var reelsSessionElapsedSeconds by rememberSaveable {
+        mutableIntStateOf(if (shouldRestoreReels) initialSettings.reelsSessionElapsedSeconds else 0)
+    }
+    var reelsSessionLimitCount by rememberSaveable {
+        mutableIntStateOf(if (shouldRestoreReels) initialSettings.reelsSessionLimitCount else 0)
+    }
+    var reelsSessionBaseWatchedCount by rememberSaveable {
+        mutableIntStateOf(if (shouldRestoreReels) initialSettings.reelsSessionBaseWatchedCount else 0)
+    }
+    var reelsSessionExtensionsUsed by rememberSaveable {
+        mutableIntStateOf(if (shouldRestoreReels) initialSettings.reelsSessionExtensionsUsed else 0)
+    }
+    val reelsSessionExtensionsRemaining = (ReelsSessionLimits.MAX_EXTENSIONS - reelsSessionExtensionsUsed).coerceAtLeast(0)
+    val reelsWatchedInReelsSession = (reelsWatchedSessionCount - reelsSessionBaseWatchedCount).coerceAtLeast(0)
+    var showReelsSessionPicker by remember { mutableStateOf(false) }
+    var showReelsExhaustedDialog by remember { mutableStateOf(false) }
+    var isReelsExtensionAdPending by rememberSaveable { mutableStateOf(false) }
+
+    val persistReelsSession: (String) -> Unit = { status ->
+        scope.launch {
+            settingsRepository.saveReelsSession(
+                status = status,
+                mode = reelsSessionMode,
+                limitMinutes = reelsSessionLimitMinutes,
+                remainingSeconds = reelsSessionRemainingSeconds,
+                elapsedSeconds = reelsSessionElapsedSeconds,
+                limitCount = reelsSessionLimitCount,
+                baseWatchedCount = reelsSessionBaseWatchedCount,
+                extensionsUsed = reelsSessionExtensionsUsed
+            )
+        }
+    }
+
+    val resetReelsSessionState: () -> Unit = {
+        reelsSessionStatus = "not_started"
+        reelsSessionMode = "time"
+        reelsSessionLimitMinutes = 0
+        reelsSessionRemainingSeconds = 0
+        reelsSessionElapsedSeconds = 0
+        reelsSessionLimitCount = 0
+        reelsSessionBaseWatchedCount = 0
+        reelsSessionExtensionsUsed = 0
+        showReelsSessionPicker = false
+        showReelsExhaustedDialog = false
+        isReelsExtensionAdPending = false
+    }
+
     var adRewardAction by remember { mutableStateOf<(suspend () -> Unit)?>(null) }
     var settingsSubpage by rememberSaveable { mutableStateOf(com.ujwal.focusgram.feature.settings.SettingsSubpage.MAIN) }
 
@@ -846,6 +910,7 @@ fun FocusGramApp() {
 
                     if (sessionRemainingSeconds <= 0) {
                         isSessionExhausted = true
+                        resetReelsSessionState()
                         reelHistory.resetSession()
                         settingsRepository.clearActiveSession()
                         HapticHelper.performSessionCompletionAlert(context)
@@ -873,6 +938,170 @@ fun FocusGramApp() {
                         isActive = sessionRemainingSeconds > 0
                     )
                 }
+            }
+        }
+    }
+
+    // Independent Reels time-based ticker: runs only while actively viewing Reels in foreground.
+    LaunchedEffect(
+        settings.reelsSessionTimerEnabled,
+        settings.noReels,
+        reelsSessionStatus,
+        reelsSessionMode,
+        isViewingReels,
+        hasPassedSessionPicker,
+        isSessionExhausted,
+        isDailyLimitExhausted,
+        isAppInForeground,
+        destination,
+        isGateActive,
+        isUserAuthenticated,
+        isAuthPage
+    ) {
+        if (settings.reelsSessionTimerEnabled &&
+            !settings.noReels &&
+            reelsSessionStatus == "active" &&
+            reelsSessionMode == "time" &&
+            isUserAuthenticated &&
+            !isAuthPage &&
+            hasPassedSessionPicker &&
+            !isSessionExhausted &&
+            !isDailyLimitExhausted &&
+            isAppInForeground &&
+            destination == AppDestination.MAIN_WEBVIEW &&
+            !isGateActive &&
+            isViewingReels
+        ) {
+            try {
+                while (reelsSessionRemainingSeconds > 0 && sessionRemainingSeconds > 0) {
+                    delay(1000L)
+                    reelsSessionElapsedSeconds += 1
+                    reelsSessionRemainingSeconds = minOf(
+                        reelsSessionRemainingSeconds - 1,
+                        sessionRemainingSeconds
+                    ).coerceAtLeast(0)
+
+                    if (reelsSessionElapsedSeconds % 5 == 0) {
+                        settingsRepository.saveReelsSession(
+                            status = reelsSessionStatus,
+                            mode = reelsSessionMode,
+                            limitMinutes = reelsSessionLimitMinutes,
+                            remainingSeconds = reelsSessionRemainingSeconds,
+                            elapsedSeconds = reelsSessionElapsedSeconds,
+                            limitCount = reelsSessionLimitCount,
+                            baseWatchedCount = reelsSessionBaseWatchedCount,
+                            extensionsUsed = reelsSessionExtensionsUsed
+                        )
+                    }
+
+                    if (reelsSessionRemainingSeconds <= 0) {
+                        reelsSessionStatus = "exhausted"
+                        reelsSessionRemainingSeconds = 0
+                        settingsRepository.saveReelsSession(
+                            status = "exhausted",
+                            mode = reelsSessionMode,
+                            limitMinutes = reelsSessionLimitMinutes,
+                            remainingSeconds = 0,
+                            elapsedSeconds = reelsSessionElapsedSeconds,
+                            limitCount = reelsSessionLimitCount,
+                            baseWatchedCount = reelsSessionBaseWatchedCount,
+                            extensionsUsed = reelsSessionExtensionsUsed
+                        )
+                        HapticHelper.performSessionCompletionAlert(context)
+                        Toast.makeText(context, "Reels session ended", Toast.LENGTH_SHORT).show()
+                        sessionManager.navigateTo("https://www.instagram.com/")
+                        break
+                    }
+                }
+            } finally {
+                withContext(NonCancellable) {
+                    settingsRepository.saveReelsSession(
+                        status = reelsSessionStatus,
+                        mode = reelsSessionMode,
+                        limitMinutes = reelsSessionLimitMinutes,
+                        remainingSeconds = reelsSessionRemainingSeconds,
+                        elapsedSeconds = reelsSessionElapsedSeconds,
+                        limitCount = reelsSessionLimitCount,
+                        baseWatchedCount = reelsSessionBaseWatchedCount,
+                        extensionsUsed = reelsSessionExtensionsUsed
+                    )
+                }
+            }
+        }
+    }
+
+    // Independent Reels count-based limit enforcement using the live Reels counter.
+    LaunchedEffect(
+        reelsWatchedInReelsSession,
+        settings.reelsSessionTimerEnabled,
+        settings.noReels,
+        reelsSessionStatus,
+        reelsSessionMode,
+        reelsSessionLimitCount,
+        isViewingReels,
+        destination,
+        isGateActive,
+        isUserAuthenticated,
+        isAuthPage
+    ) {
+        if (settings.reelsSessionTimerEnabled &&
+            !settings.noReels &&
+            reelsSessionStatus == "active" &&
+            reelsSessionMode == "count" &&
+            reelsSessionLimitCount > 0 &&
+            reelsWatchedInReelsSession >= reelsSessionLimitCount
+        ) {
+            reelsSessionStatus = "exhausted"
+            settingsRepository.saveReelsSession(
+                status = "exhausted",
+                mode = reelsSessionMode,
+                limitMinutes = reelsSessionLimitMinutes,
+                remainingSeconds = reelsSessionRemainingSeconds,
+                elapsedSeconds = reelsSessionElapsedSeconds,
+                limitCount = reelsSessionLimitCount,
+                baseWatchedCount = reelsSessionBaseWatchedCount,
+                extensionsUsed = reelsSessionExtensionsUsed
+            )
+            HapticHelper.performSessionCompletionAlert(context)
+            if (isUserAuthenticated && !isAuthPage && destination == AppDestination.MAIN_WEBVIEW && !isGateActive && isViewingReels) {
+                Toast.makeText(context, "Reels limit reached ($reelsSessionLimitCount reels)", Toast.LENGTH_SHORT).show()
+                sessionManager.navigateTo("https://www.instagram.com/")
+            }
+        }
+    }
+
+    // Intercept non-DM navigation into /reels or /reel/ when Reels session is not started or already exhausted.
+    var lastNonReelsPath by remember { mutableStateOf("/") }
+    LaunchedEffect(
+        currentUrl,
+        settings.reelsSessionTimerEnabled,
+        settings.noReels,
+        reelsSessionStatus,
+        destination,
+        isGateActive,
+        isUserAuthenticated,
+        isAuthPage
+    ) {
+        val path = IslandMode.extractPath(currentUrl)
+        val isReelRoute = path.startsWith("/reels") || path.startsWith("/reel/")
+        if (!isReelRoute) {
+            lastNonReelsPath = path
+            return@LaunchedEffect
+        }
+        if (!settings.reelsSessionTimerEnabled || settings.noReels || !isUserAuthenticated || isAuthPage || isGateActive || destination != AppDestination.MAIN_WEBVIEW) {
+            return@LaunchedEffect
+        }
+        if (lastNonReelsPath.startsWith("/direct")) {
+            return@LaunchedEffect
+        }
+        when (reelsSessionStatus) {
+            "exhausted" -> {
+                sessionManager.navigateTo("https://www.instagram.com/")
+                showReelsExhaustedDialog = true
+            }
+            "not_started" -> {
+                sessionManager.navigateTo("https://www.instagram.com/")
+                showReelsSessionPicker = true
             }
         }
     }
@@ -1339,7 +1568,9 @@ fun FocusGramApp() {
                 destination = AppDestination.SETTINGS
             }
             destination == AppDestination.ADSTERRA_REWARDED -> {
-                if (isDailyLimitExhausted || isSessionExhausted) {
+                val wasReelsExtend = isReelsExtensionAdPending
+                isReelsExtensionAdPending = false
+                if (isDailyLimitExhausted || isSessionExhausted || wasReelsExtend) {
                     destination = AppDestination.MAIN_WEBVIEW
                 } else {
                     destination = AppDestination.SETTINGS
@@ -1470,6 +1701,22 @@ fun FocusGramApp() {
                     )
             )
 
+            val reelsLimitLabel = remember(
+                settings.reelsSessionTimerEnabled,
+                reelsSessionStatus,
+                reelsSessionMode,
+                reelsSessionRemainingSeconds,
+                reelsWatchedInReelsSession,
+                reelsSessionLimitCount
+            ) {
+                if (!settings.reelsSessionTimerEnabled || reelsSessionStatus != "active") {
+                    null
+                } else if (reelsSessionMode == "time") {
+                    "${TimeFormatters.formatSeconds(reelsSessionRemainingSeconds)} left"
+                } else {
+                    "$reelsWatchedInReelsSession / $reelsSessionLimitCount reels"
+                }
+            }
             ReelsTopBar(
                 isVisible = !isGateActive &&
                         isUserAuthenticated &&
@@ -1480,6 +1727,7 @@ fun FocusGramApp() {
                         !isWebInputFocused,
                 watchedCount = reelsWatchedSessionCount,
                 isDownloadEnabled = effectiveSettings.videoDownloadEnabled,
+                reelsLimitText = reelsLimitLabel,
                 onReelsClick = {
                     sessionManager.refreshReels()
                 },
@@ -1680,7 +1928,101 @@ fun FocusGramApp() {
                             guideStep = com.ujwal.focusgram.feature.guide.GestureGuideStep.SETTINGS_WAIT
                         }
                     },
+                    onInterceptTabClick = { tab ->
+                        if (tab == com.ujwal.focusgram.app.navigation.NavTab.REELS && settings.reelsSessionTimerEnabled && !settings.noReels) {
+                            when (reelsSessionStatus) {
+                                "not_started" -> {
+                                    showReelsSessionPicker = true
+                                    true
+                                }
+                                "exhausted" -> {
+                                    showReelsExhaustedDialog = true
+                                    true
+                                }
+                                else -> false
+                            }
+                        } else {
+                            false
+                        }
+                    },
                     modifier = Modifier.align(Alignment.BottomCenter)
+                )
+            }
+
+            if (!isGateActive && destination == AppDestination.MAIN_WEBVIEW && !isAuthPage && isUserAuthenticated && showReelsSessionPicker) {
+                ReelsSessionPicker(
+                    appRemainingSeconds = sessionRemainingSeconds,
+                    onStartTimeSession = { minutes ->
+                        val clampedSeconds = minOf(minutes * 60, sessionRemainingSeconds).coerceAtLeast(0)
+                        reelsSessionMode = "time"
+                        reelsSessionLimitMinutes = minutes
+                        reelsSessionRemainingSeconds = clampedSeconds
+                        reelsSessionElapsedSeconds = 0
+                        reelsSessionLimitCount = 0
+                        reelsSessionBaseWatchedCount = reelsWatchedSessionCount
+                        reelsSessionStatus = if (clampedSeconds > 0) "active" else "exhausted"
+                        showReelsSessionPicker = false
+                        persistReelsSession(reelsSessionStatus)
+                        if (reelsSessionStatus == "active") {
+                            sessionManager.navigateTo("https://www.instagram.com/reels/")
+                            extensionManager.go("reels")
+                        } else {
+                            showReelsExhaustedDialog = true
+                        }
+                    },
+                    onStartCountSession = { count ->
+                        reelsSessionMode = "count"
+                        reelsSessionLimitCount = count
+                        reelsSessionLimitMinutes = 0
+                        reelsSessionRemainingSeconds = 0
+                        reelsSessionElapsedSeconds = 0
+                        reelsSessionBaseWatchedCount = reelsWatchedSessionCount
+                        reelsSessionStatus = "active"
+                        showReelsSessionPicker = false
+                        persistReelsSession("active")
+                        sessionManager.navigateTo("https://www.instagram.com/reels/")
+                        extensionManager.go("reels")
+                    },
+                    onDismiss = {
+                        showReelsSessionPicker = false
+                    }
+                )
+            }
+
+            if (!isGateActive && destination == AppDestination.MAIN_WEBVIEW && !isAuthPage && isUserAuthenticated && showReelsExhaustedDialog) {
+                val reelsAdsAvailable = com.ujwal.focusgram.BuildConfig.ENABLE_REWARDED_ADS && settings.adRewardsEnabled
+                ReelsSessionExhaustedDialog(
+                    mode = reelsSessionMode,
+                    limitMinutes = reelsSessionLimitMinutes,
+                    limitCount = reelsSessionLimitCount,
+                    extensionsRemaining = reelsSessionExtensionsRemaining,
+                    appRemainingSeconds = sessionRemainingSeconds,
+                    adRewardsEnabled = reelsAdsAvailable,
+                    onDismiss = {
+                        showReelsExhaustedDialog = false
+                    },
+                    onWatchAdToExtend = {
+                        if (reelsAdsAvailable && reelsSessionExtensionsRemaining > 0) {
+                            showReelsExhaustedDialog = false
+                            isReelsExtensionAdPending = true
+                            destination = AppDestination.ADSTERRA_REWARDED
+                        }
+                    },
+                    onDebugBypass = {
+                        if (reelsSessionMode == "time") {
+                            val grantSec = ReelsSessionLimits.timeExtensionSeconds(sessionRemainingSeconds)
+                            reelsSessionRemainingSeconds += grantSec
+                            reelsSessionLimitMinutes += (grantSec + 59) / 60
+                        } else {
+                            val grantReels = ReelsSessionLimits.countExtensionReels(sessionRemainingSeconds)
+                            reelsSessionLimitCount += grantReels
+                        }
+                        reelsSessionStatus = "active"
+                        showReelsExhaustedDialog = false
+                        persistReelsSession("active")
+                        sessionManager.navigateTo("https://www.instagram.com/reels/")
+                        extensionManager.go("reels")
+                    }
                 )
             }
 
@@ -2122,12 +2464,14 @@ fun FocusGramApp() {
 
                         AppDestination.ADSTERRA_REWARDED -> {
                             if (!com.ujwal.focusgram.BuildConfig.ENABLE_REWARDED_ADS || !settings.adRewardsEnabled) {
-                                destination = if (isDailyLimitExhausted || isSessionExhausted) AppDestination.MAIN_WEBVIEW else AppDestination.SETTINGS
+                                val wasReelsExtend = isReelsExtensionAdPending
+                                isReelsExtensionAdPending = false
+                                destination = if (isDailyLimitExhausted || isSessionExhausted || wasReelsExtend) AppDestination.MAIN_WEBVIEW else AppDestination.SETTINGS
                             } else {
                                 RewardedAdHost(
                                     sessionType = when {
                                         adRewardAction != null -> "setting_toggle"
-                                        isDailyLimitExhausted || isSessionExhausted -> "session_extend"
+                                        isDailyLimitExhausted || isSessionExhausted || isReelsExtensionAdPending -> "session_extend"
                                         else -> "voluntary"
                                     },
                                     onRewardClaimed = {
@@ -2142,6 +2486,29 @@ fun FocusGramApp() {
                                                 } finally {
                                                     destination = AppDestination.SETTINGS
                                                 }
+                                            }
+                                        } else if (isReelsExtensionAdPending) {
+                                            isReelsExtensionAdPending = false
+                                            reelsSessionExtensionsUsed += 1
+                                            if (reelsSessionMode == "time") {
+                                                val grantSec = ReelsSessionLimits.timeExtensionSeconds(sessionRemainingSeconds)
+                                                if (grantSec > 0) {
+                                                    reelsSessionRemainingSeconds += grantSec
+                                                    reelsSessionLimitMinutes += (grantSec + 59) / 60
+                                                    reelsSessionStatus = "active"
+                                                }
+                                            } else {
+                                                val grantReels = ReelsSessionLimits.countExtensionReels(sessionRemainingSeconds)
+                                                if (grantReels > 0) {
+                                                    reelsSessionLimitCount += grantReels
+                                                    reelsSessionStatus = "active"
+                                                }
+                                            }
+                                            persistReelsSession(reelsSessionStatus)
+                                            destination = AppDestination.MAIN_WEBVIEW
+                                            if (reelsSessionStatus == "active") {
+                                                sessionManager.navigateTo("https://www.instagram.com/reels/")
+                                                extensionManager.go("reels")
                                             }
                                         } else if (isDailyLimitExhausted) {
                                             scope.launch { settingsRepository.extendDailyLimit5Minutes(today) }
@@ -2160,8 +2527,10 @@ fun FocusGramApp() {
                                         }
                                     },
                                     onCancel = {
+                                        val wasReelsExtend = isReelsExtensionAdPending
                                         adRewardAction = null
-                                        if (isDailyLimitExhausted || isSessionExhausted) {
+                                        isReelsExtensionAdPending = false
+                                        if (isDailyLimitExhausted || isSessionExhausted || wasReelsExtend) {
                                             destination = AppDestination.MAIN_WEBVIEW
                                         } else {
                                             destination = AppDestination.SETTINGS
@@ -2227,6 +2596,7 @@ fun FocusGramApp() {
                                 isSessionExhausted = false
                                 hasPassedSessionPicker = false
                                 hasPassedCooldownGate = false
+                                resetReelsSessionState()
                                 reelHistory.resetSession()
                                 scope.launch {
                                     settingsRepository.recordSessionEnd()
@@ -2272,8 +2642,10 @@ fun FocusGramApp() {
                                 sessionExtensionsUsed = 0
                                 isSessionExhausted = false
                                 hasPassedSessionPicker = true
+                                resetReelsSessionState()
                                 reelHistory.resetSession()
                                 scope.launch {
+                                    settingsRepository.clearReelsSession()
                                     settingsRepository.saveActiveSession(
                                         durationMinutes = minutes,
                                         remainingSeconds = minutes * 60,

@@ -1,9 +1,9 @@
 {
   "manifest_version": 2,
   "name": "FocusGram Reel History",
-  "version": "1.0",
+  "version": "1.6",
   "browser_specific_settings": { "gecko": { "id": "reelhistory@focusgram.app" } },
-  "permissions": ["nativeMessaging", "*://*.instagram.com/*"],
+  "permissions": ["nativeMessaging", "geckoViewAddons", "*://*.instagram.com/*"],
   "background": { "scripts": ["bg.js"] },
   "content_scripts": [{
     "matches": ["*://*.instagram.com/*"],
