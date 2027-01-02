@@ -258,34 +258,30 @@ class ScreenTimeService : Service() {
     }
 
     private fun createNotificationChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                "FocusGram Session Timer",
-                NotificationManager.IMPORTANCE_LOW
-            ).apply {
-                description = "Shows active Instagram usage session duration and limits."
-                setShowBadge(false)
-            }
-            val manager = getSystemService(NotificationManager::class.java)
-            manager.createNotificationChannel(channel)
+        val channel = NotificationChannel(
+            CHANNEL_ID,
+            "FocusGram Session Timer",
+            NotificationManager.IMPORTANCE_LOW
+        ).apply {
+            description = "Shows active Instagram usage session duration and limits."
+            setShowBadge(false)
         }
+        val manager = getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(channel)
     }
 
     private fun createIntervalNotificationChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                CHANNEL_INTERVAL_ID,
-                "5-Minute Session Alerts",
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description = "Periodic heads-up alerts every 5 minutes during an active session."
-                enableLights(true)
-                enableVibration(true)
-            }
-            val manager = getSystemService(NotificationManager::class.java)
-            manager.createNotificationChannel(channel)
+        val channel = NotificationChannel(
+            CHANNEL_INTERVAL_ID,
+            "5-Minute Session Alerts",
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = "Periodic heads-up alerts every 5 minutes during an active session."
+            enableLights(true)
+            enableVibration(true)
         }
+        val manager = getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(channel)
     }
 
     private fun sendIntervalAlert(minutesElapsed: Int) {
@@ -404,11 +400,7 @@ class ScreenTimeService : Service() {
                     putExtra(EXTRA_INITIAL_SECONDS, initialSeconds)
                     putExtra(EXTRA_SESSION_DURATION_MINUTES, sessionDurationMinutes)
                 }
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    context.startForegroundService(intent)
-                } else {
-                    context.startService(intent)
-                }
+                context.startForegroundService(intent)
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to startSession: ${e.message}", e)
             }

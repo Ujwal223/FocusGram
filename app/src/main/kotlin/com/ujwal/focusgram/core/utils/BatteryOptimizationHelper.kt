@@ -24,12 +24,8 @@ object BatteryOptimizationHelper {
      * Checks whether FocusGram is already exempt from standard system battery optimizations.
      */
     fun isIgnoringBatteryOptimizations(context: Context): Boolean {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
-            pm?.isIgnoringBatteryOptimizations(context.packageName) ?: true
-        } else {
-            true
-        }
+        val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+        return pm?.isIgnoringBatteryOptimizations(context.packageName) ?: true
     }
 
     /**
@@ -160,17 +156,15 @@ object BatteryOptimizationHelper {
             }
         }
 
-        // 2. Standard Android AOSP Battery Optimization Request (API 23+)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            candidateIntents.add(
-                Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-                    data = Uri.parse("package:$packageName")
-                }
-            )
-            candidateIntents.add(
-                Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
-            )
-        }
+        // 2. Standard Android AOSP Battery Optimization Request
+        candidateIntents.add(
+            Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                data = Uri.parse("package:$packageName")
+            }
+        )
+        candidateIntents.add(
+            Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+        )
 
         // 3. Fallback: Application Details Settings page
         candidateIntents.add(

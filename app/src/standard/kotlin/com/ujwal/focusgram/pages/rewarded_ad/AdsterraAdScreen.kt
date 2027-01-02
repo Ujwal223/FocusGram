@@ -304,7 +304,6 @@ fun AdsterraAdScreen(
     val isEffortFriction = sessionType == "effort_friction"
     val requiresAdClicks = !isVoluntarySupport
 
-    val timerDone = elapsedSeconds >= requiredSeconds
     val allAdsClicked = adsClicked >= REQUIRED_AD_CLICKS
     val isHaltedAtLimit = requiresAdClicks &&
         adLoadStatus == "loaded" &&

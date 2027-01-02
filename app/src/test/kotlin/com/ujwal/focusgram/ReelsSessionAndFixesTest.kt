@@ -92,7 +92,7 @@ class ReelsSessionAndFixesTest {
         )
         assertTrue(
             "Extension manifests must bump beyond v3.1.1 cached versions and grant geckoViewAddons",
-            contentManifest.contains("\"3.6.3\"") &&
+            contentManifest.contains("\"3.6.4\"") &&
                 reelsManifest.contains("\"1.7\"") &&
                 reelsManifest.contains("\"geckoViewAddons\"")
         )
@@ -295,6 +295,24 @@ class ReelsSessionAndFixesTest {
             "Ad-skip in content.js and content_hider.js must require scrollable next reel room",
             contentJs.contains("Math.round(vh * 0.45)") &&
                 contentHider.contains("Math.round(vh * 0.45)")
+        )
+
+        val adScreen = getFile("src/standard/kotlin/com/ujwal/focusgram/pages/rewarded_ad/AdsterraAdScreen.kt").readText()
+        assertFalse(
+            "AdsterraAdScreen must not retain the unused timerDone local variable flagged by CodeQL",
+            adScreen.contains("val timerDone")
+        )
+        val nativeFeel = getFile("src/main/assets/scripts/native_feel.js").readText()
+        assertTrue(
+            "native_feel.js must guard synthetic resize nudge against self-triggering loops",
+            nativeFeel.contains("isDispatchingResizeNudge")
+        )
+        assertTrue(
+            "focusgram_content.js and content_hider.js must avoid mid-swipe layout thrashing on Reels",
+            fgContent.contains("function isReelGestureActive()") &&
+                fgContent.contains("function setAttrIfChanged(") &&
+                !fgContent.contains("document.addEventListener('timeupdate'") &&
+                contentHider.contains("function isReelsTouchActive()")
         )
     }
 }

@@ -153,6 +153,7 @@ fun SettingsScreen(
     onNavigateFollowInsights: () -> Unit = {},
     onNavigateScreenTime: () -> Unit,
     onNavigateAppLock: () -> Unit,
+    modifier: Modifier = Modifier,
     onWatchAd: () -> Unit = {},
     onWatchAdWithReward: (((suspend () -> Unit) -> Unit))? = null,
     onNavigateUrl: (String) -> Unit = {},
@@ -163,8 +164,7 @@ fun SettingsScreen(
     encryptedStorage: EncryptedStorage? = null,
     onNavigateChatPinSetup: () -> Unit = {},
     onNavigateOnboarding: () -> Unit = {},
-    onNavigateDebugMenu: () -> Unit = {},
-    modifier: Modifier = Modifier
+    onNavigateDebugMenu: () -> Unit = {}
 ) {
     val collectedSettings by repository.settingsFlow.collectAsState(initial = inputSettings ?: FocusSettings())
     val settings = inputSettings ?: collectedSettings

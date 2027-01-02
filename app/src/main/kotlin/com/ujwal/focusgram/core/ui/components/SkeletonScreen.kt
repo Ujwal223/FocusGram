@@ -111,7 +111,7 @@ fun SkeletonScreen(
 }
 
 @Composable
-private fun FeedSkeleton(shimmerModifier: Modifier) {
+private fun FeedSkeleton(modifier: Modifier = Modifier) {
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
             modifier = Modifier
@@ -127,7 +127,7 @@ private fun FeedSkeleton(shimmerModifier: Modifier) {
                         modifier = Modifier
                             .size(56.dp)
                             .clip(CircleShape)
-                            .then(shimmerModifier)
+                            .then(modifier)
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Box(
@@ -135,7 +135,7 @@ private fun FeedSkeleton(shimmerModifier: Modifier) {
                             .width(36.dp)
                             .height(8.dp)
                             .clip(RoundedCornerShape(4.dp))
-                            .then(shimmerModifier)
+                            .then(modifier)
                     )
                 }
             }
@@ -143,12 +143,12 @@ private fun FeedSkeleton(shimmerModifier: Modifier) {
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        PostSkeleton(shimmerModifier)
+        PostSkeleton(modifier)
     }
 }
 
 @Composable
-private fun PostSkeleton(shimmerModifier: Modifier) {
+private fun PostSkeleton(modifier: Modifier = Modifier) {
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
@@ -160,7 +160,7 @@ private fun PostSkeleton(shimmerModifier: Modifier) {
                 modifier = Modifier
                     .size(34.dp)
                     .clip(CircleShape)
-                    .then(shimmerModifier)
+                    .then(modifier)
             )
             Spacer(modifier = Modifier.width(10.dp))
             Box(
@@ -168,7 +168,7 @@ private fun PostSkeleton(shimmerModifier: Modifier) {
                     .width(100.dp)
                     .height(12.dp)
                     .clip(RoundedCornerShape(4.dp))
-                    .then(shimmerModifier)
+                    .then(modifier)
             )
         }
 
@@ -176,7 +176,7 @@ private fun PostSkeleton(shimmerModifier: Modifier) {
             modifier = Modifier
                 .fillMaxWidth()
                 .height(300.dp)
-                .then(shimmerModifier)
+                .then(modifier)
         )
 
         Row(
@@ -190,7 +190,7 @@ private fun PostSkeleton(shimmerModifier: Modifier) {
                         .padding(end = 16.dp)
                         .size(22.dp)
                         .clip(CircleShape)
-                        .then(shimmerModifier)
+                        .then(modifier)
                 )
             }
         }
@@ -198,7 +198,7 @@ private fun PostSkeleton(shimmerModifier: Modifier) {
 }
 
 @Composable
-private fun ReelsSkeleton(shimmerModifier: Modifier) {
+private fun ReelsSkeleton(modifier: Modifier = Modifier) {
     Box(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.Center
@@ -209,7 +209,7 @@ private fun ReelsSkeleton(shimmerModifier: Modifier) {
                     .width(160.dp)
                     .height(260.dp)
                     .clip(RoundedCornerShape(16.dp))
-                    .then(shimmerModifier)
+                    .then(modifier)
             )
             Spacer(modifier = Modifier.height(20.dp))
             Box(
@@ -217,14 +217,14 @@ private fun ReelsSkeleton(shimmerModifier: Modifier) {
                     .width(140.dp)
                     .height(14.dp)
                     .clip(RoundedCornerShape(4.dp))
-                    .then(shimmerModifier)
+                    .then(modifier)
             )
         }
     }
 }
 
 @Composable
-private fun ExploreSkeleton(shimmerModifier: Modifier) {
+private fun ExploreSkeleton(modifier: Modifier = Modifier) {
     Column(modifier = Modifier.fillMaxSize()) {
         repeat(3) {
             Row(
@@ -238,7 +238,7 @@ private fun ExploreSkeleton(shimmerModifier: Modifier) {
                             .weight(1f)
                             .height(130.dp)
                             .padding(horizontal = 1.dp)
-                            .then(shimmerModifier)
+                            .then(modifier)
                     )
                 }
             }
@@ -247,7 +247,7 @@ private fun ExploreSkeleton(shimmerModifier: Modifier) {
 }
 
 @Composable
-private fun MessagesSkeleton(shimmerModifier: Modifier) {
+private fun MessagesSkeleton(modifier: Modifier = Modifier) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -264,7 +264,7 @@ private fun MessagesSkeleton(shimmerModifier: Modifier) {
                     modifier = Modifier
                         .size(52.dp)
                         .clip(CircleShape)
-                        .then(shimmerModifier)
+                        .then(modifier)
                 )
                 Spacer(modifier = Modifier.width(14.dp))
                 Column(modifier = Modifier.weight(1f)) {
@@ -273,7 +273,7 @@ private fun MessagesSkeleton(shimmerModifier: Modifier) {
                             .width(120.dp)
                             .height(14.dp)
                             .clip(RoundedCornerShape(4.dp))
-                            .then(shimmerModifier)
+                            .then(modifier)
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Box(
@@ -281,7 +281,7 @@ private fun MessagesSkeleton(shimmerModifier: Modifier) {
                             .width(180.dp)
                             .height(10.dp)
                             .clip(RoundedCornerShape(4.dp))
-                            .then(shimmerModifier)
+                            .then(modifier)
                     )
                 }
             }
@@ -290,7 +290,7 @@ private fun MessagesSkeleton(shimmerModifier: Modifier) {
 }
 
 @Composable
-private fun ProfileSkeleton(shimmerModifier: Modifier) {
+private fun ProfileSkeleton(modifier: Modifier = Modifier) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -301,7 +301,7 @@ private fun ProfileSkeleton(shimmerModifier: Modifier) {
             modifier = Modifier
                 .size(86.dp)
                 .clip(CircleShape)
-                .then(shimmerModifier)
+                .then(modifier)
         )
         Spacer(modifier = Modifier.height(16.dp))
         Box(
@@ -309,9 +309,9 @@ private fun ProfileSkeleton(shimmerModifier: Modifier) {
                 .width(140.dp)
                 .height(14.dp)
                 .clip(RoundedCornerShape(4.dp))
-                .then(shimmerModifier)
+                .then(modifier)
         )
         Spacer(modifier = Modifier.height(24.dp))
-        ExploreSkeleton(shimmerModifier)
+        ExploreSkeleton(modifier)
     }
 }

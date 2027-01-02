@@ -797,7 +797,29 @@
         } catch (_) {}
     }
 
+    let fgReelTouchUntil = 0;
+    function isReelsTouchActive() {
+        if (!fgReelTouchUntil) return false;
+        const path = (window.location.pathname || '').toLowerCase();
+        if (!path.startsWith('/reels') && !path.startsWith('/reel')) return false;
+        return Date.now() < fgReelTouchUntil;
+    }
+
+    function setAttrIfChanged(el, attr, value) {
+        if (el && el.getAttribute(attr) !== value) {
+            el.setAttribute(attr, value);
+        }
+    }
+
+    function setStyleIfChanged(el, prop, value, priority) {
+        if (!el || !el.style) return;
+        if (el.style.getPropertyValue(prop) !== value || (priority && el.style.getPropertyPriority(prop) !== priority)) {
+            el.style.setProperty(prop, value, priority || '');
+        }
+    }
+
     function tagReelsOverlay() {
+        if (isReelsTouchActive()) return;
         const path = (window.location.pathname || '').toLowerCase();
         if (!path.startsWith('/reels') && !path.startsWith('/reel')) return;
         const vh = window.innerHeight;
@@ -894,73 +916,80 @@
             if (!card || card.tagName === 'MAIN' || card.id === 'react-root' || card.hasAttribute('data-fg-reel-scroller') ||
                 card.querySelectorAll('video').length > 1 || (card.scrollHeight && card.scrollHeight > vh * 1.45)) return;
 
-            let overlay = null;
-            const audioLink = card.querySelector('a[href*="/audio/"]');
-            if (audioLink) {
-                let p = audioLink.parentElement;
-                while (p && p !== card && p !== document.body) {
-                    const hasAuthorOrCaption = p.querySelector('a[role="link"]:not([href*="/audio/"])') || p.querySelector('span[dir="auto"]');
-                    if (hasAuthorOrCaption) {
-                        overlay = p;
-                        let candidate = p;
-                        while (candidate && candidate.parentElement && candidate.parentElement !== card) {
-                            const cs = window.getComputedStyle(candidate);
-                            if (cs.position === 'absolute' || cs.position === 'fixed') {
-                                overlay = candidate;
-                                break;
-                            }
-                            candidate = candidate.parentElement;
-                        }
-                        break;
-                    }
-                    p = p.parentElement;
-                }
-                if (!overlay) overlay = audioLink.closest('div[style*="bottom"]') || audioLink.parentElement;
-            }
-
+            let overlay = card.querySelector('[data-fg-reel-overlay="1"]');
             if (!overlay) {
-                const captions = card.querySelectorAll('span[dir="auto"], div[dir="auto"]');
-                for (let i = 0; i < captions.length; i++) {
-                    const c = captions[i];
-                    if (c.textContent && c.textContent.trim().length > 0) {
-                        let p = c.closest('div');
-                        while (p && p !== card && p !== document.body) {
-                            const cs = window.getComputedStyle(p);
-                            if (cs.position === 'absolute' || cs.position === 'fixed' || p.parentElement === card) {
-                                overlay = p;
-                                break;
+                const audioLink = card.querySelector('a[href*="/audio/"]');
+                if (audioLink) {
+                    let p = audioLink.parentElement;
+                    while (p && p !== card && p !== document.body) {
+                        const hasAuthorOrCaption = p.querySelector('a[role="link"]:not([href*="/audio/"])') || p.querySelector('span[dir="auto"]');
+                        if (hasAuthorOrCaption) {
+                            overlay = p;
+                            let candidate = p;
+                            while (candidate && candidate.parentElement && candidate.parentElement !== card) {
+                                const cs = window.getComputedStyle(candidate);
+                                if (cs.position === 'absolute' || cs.position === 'fixed') {
+                                    overlay = candidate;
+                                    break;
+                                }
+                                candidate = candidate.parentElement;
                             }
-                            p = p.parentElement;
+                            break;
                         }
-                        if (overlay) break;
+                        p = p.parentElement;
+                    }
+                    if (!overlay) overlay = audioLink.closest('div[style*="bottom"]') || audioLink.parentElement;
+                }
+
+                if (!overlay) {
+                    const captions = card.querySelectorAll('span[dir="auto"], div[dir="auto"]');
+                    for (let i = 0; i < captions.length; i++) {
+                        const c = captions[i];
+                        if (c.textContent && c.textContent.trim().length > 0) {
+                            let p = c.closest('div');
+                            while (p && p !== card && p !== document.body) {
+                                const cs = window.getComputedStyle(p);
+                                if (cs.position === 'absolute' || cs.position === 'fixed' || p.parentElement === card) {
+                                    overlay = p;
+                                    break;
+                                }
+                                p = p.parentElement;
+                            }
+                            if (overlay) break;
+                        }
                     }
                 }
             }
 
             if (overlay && overlay !== card) {
-                overlay.setAttribute('data-fg-reel-overlay', '1');
-                overlay.style.setProperty('bottom', 'var(--fg-reel-bottom-offset, 16px)', 'important');
-                overlay.style.removeProperty('padding-bottom');
-                overlay.style.setProperty('margin-bottom', '0px', 'important');
-                overlay.style.setProperty('z-index', '25', 'important');
-                overlay.style.setProperty('pointer-events', 'auto', 'important');
+                setAttrIfChanged(overlay, 'data-fg-reel-overlay', '1');
+                setStyleIfChanged(overlay, 'bottom', 'var(--fg-reel-bottom-offset, 16px)', 'important');
+                if (overlay.style.getPropertyValue('padding-bottom')) {
+                    overlay.style.removeProperty('padding-bottom');
+                }
+                setStyleIfChanged(overlay, 'margin-bottom', '0px', 'important');
+                setStyleIfChanged(overlay, 'z-index', '25', 'important');
+                setStyleIfChanged(overlay, 'pointer-events', 'auto', 'important');
             }
 
-            const likeIcon = card.querySelector('svg[aria-label="Like"], svg[aria-label="Unlike"], svg[aria-label="Liked"]');
-            if (likeIcon) {
-                let actionRail = likeIcon.closest('div[role="button"]') || likeIcon.parentElement;
-                while (actionRail && actionRail !== card && actionRail !== document.body) {
-                    const cs = window.getComputedStyle(actionRail);
-                    if (cs.position === 'absolute' || cs.position === 'fixed' || (actionRail.parentElement === card)) break;
-                    if (actionRail.parentElement && (actionRail.parentElement.querySelector('a[href*="/audio/"]') || actionRail.parentElement.querySelector('video'))) break;
-                    actionRail = actionRail.parentElement;
+            let actionRail = card.querySelector('[data-fg-reel-actions="1"]');
+            if (!actionRail) {
+                const likeIcon = card.querySelector('svg[aria-label="Like"], svg[aria-label="Unlike"], svg[aria-label="Liked"]');
+                if (likeIcon) {
+                    actionRail = likeIcon.closest('div[role="button"]') || likeIcon.parentElement;
+                    while (actionRail && actionRail !== card && actionRail !== document.body) {
+                        const cs = window.getComputedStyle(actionRail);
+                        if (cs.position === 'absolute' || cs.position === 'fixed' || (actionRail.parentElement === card)) break;
+                        if (actionRail.parentElement && (actionRail.parentElement.querySelector('a[href*="/audio/"]') || actionRail.parentElement.querySelector('video'))) break;
+                        actionRail = actionRail.parentElement;
+                    }
                 }
-                if (actionRail && actionRail !== card) {
-                    actionRail.setAttribute('data-fg-reel-actions', '1');
-                    actionRail.style.setProperty('bottom', 'var(--fg-reel-bottom-offset, 16px)', 'important');
-                    actionRail.style.setProperty('z-index', '25', 'important');
-                    actionRail.style.setProperty('pointer-events', 'auto', 'important');
-                }
+            }
+            if (actionRail && actionRail !== card) {
+                setAttrIfChanged(actionRail, 'data-fg-reel-actions', '1');
+                setStyleIfChanged(actionRail, 'bottom', 'var(--fg-reel-bottom-offset, 16px)', 'important');
+                setStyleIfChanged(actionRail, 'z-index', '25', 'important');
+                setStyleIfChanged(actionRail, 'pointer-events', 'auto', 'important');
             }
         });
     }
@@ -1193,11 +1222,29 @@
         });
     }
 
+    document.addEventListener('touchstart', () => {
+        const path = (window.location.pathname || '').toLowerCase();
+        if (path.startsWith('/reels') || path.startsWith('/reel')) {
+            fgReelTouchUntil = Date.now() + 1200;
+        }
+    }, { capture: true, passive: true });
+
+    ['touchend', 'touchcancel'].forEach((evt) => {
+        document.addEventListener(evt, () => {
+            if (!fgReelTouchUntil) return;
+            fgReelTouchUntil = 0;
+            requestAnimationFrame(tagReelsOverlay);
+        }, { capture: true, passive: true });
+    });
+
     // Debounce DOM scanning to avoid thrashing on feed mutations.
     let timer = null;
     const observer = new MutationObserver(() => {
+        if (isReelsTouchActive()) return;
         if (timer) clearTimeout(timer);
-        timer = setTimeout(scanDynamicDOM, 250);
+        timer = setTimeout(() => {
+            if (!isReelsTouchActive()) scanDynamicDOM();
+        }, 250);
     });
 
     observer.observe(document.documentElement || document.body, {

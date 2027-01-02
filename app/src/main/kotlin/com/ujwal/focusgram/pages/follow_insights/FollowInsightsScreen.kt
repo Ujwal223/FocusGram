@@ -101,9 +101,9 @@ fun FollowInsightsScreen(
     onBack: () -> Unit,
     onOpenFollowList: (username: String, listType: FollowListType) -> Unit,
     onOpenReport: (FollowDiffResult) -> Unit,
+    modifier: Modifier = Modifier,
     onOpenReports: (List<FollowDiffResult>) -> Unit = {},
-    onWatchAdWithReward: ((suspend () -> Unit) -> Unit)? = null,
-    modifier: Modifier = Modifier
+    onWatchAdWithReward: ((suspend () -> Unit) -> Unit)? = null
 ) {
     BackHandler { onBack() }
 

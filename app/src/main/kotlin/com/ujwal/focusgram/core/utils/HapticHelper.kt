@@ -97,7 +97,11 @@ object HapticHelper {
         val vibrator = getVibrator(context)
         if (vibrator != null && vibrator.hasVibrator()) {
             val fallback = VibrationEffect.createOneShot(35L, VibrationEffect.DEFAULT_AMPLITUDE)
-            val effect = createTouchEffect(vibrator, fallback, VibrationEffect.EFFECT_TICK)
+            val effect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                createTouchEffect(vibrator, fallback, VibrationEffect.EFFECT_TICK)
+            } else {
+                fallback
+            }
             vibrateEffect(context, effect, touchUsage())
         }
 
@@ -136,7 +140,11 @@ object HapticHelper {
         val vibrator = getVibrator(context)
         if (vibrator != null && vibrator.hasVibrator()) {
             val fallback = VibrationEffect.createOneShot(25L, VibrationEffect.DEFAULT_AMPLITUDE)
-            val effect = createTouchEffect(vibrator, fallback, VibrationEffect.EFFECT_CLICK)
+            val effect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                createTouchEffect(vibrator, fallback, VibrationEffect.EFFECT_CLICK)
+            } else {
+                fallback
+            }
             vibrateEffect(context, effect, touchUsage())
         }
         try {
@@ -154,7 +162,11 @@ object HapticHelper {
         val vibrator = getVibrator(context)
         if (vibrator != null && vibrator.hasVibrator()) {
             val fallback = VibrationEffect.createOneShot(60L, VibrationEffect.DEFAULT_AMPLITUDE)
-            val effect = createTouchEffect(vibrator, fallback, VibrationEffect.EFFECT_HEAVY_CLICK)
+            val effect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                createTouchEffect(vibrator, fallback, VibrationEffect.EFFECT_HEAVY_CLICK)
+            } else {
+                fallback
+            }
             vibrateEffect(context, effect, touchUsage())
         }
         try {
@@ -174,7 +186,11 @@ object HapticHelper {
         if (!vibrator.hasVibrator()) return
 
         val fallback = VibrationEffect.createOneShot(60L, VibrationEffect.DEFAULT_AMPLITUDE)
-        val effect = createTouchEffect(vibrator, fallback, VibrationEffect.EFFECT_HEAVY_CLICK)
+        val effect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            createTouchEffect(vibrator, fallback, VibrationEffect.EFFECT_HEAVY_CLICK)
+        } else {
+            fallback
+        }
         val usage = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             VibrationAttributes.USAGE_TOUCH
         } else {

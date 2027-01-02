@@ -119,7 +119,7 @@
 - **Modern Onboarding:** Clear guided setup explaining permissions and boundaries.
 - **Update Checker:** In-app GitHub release notifications with one-tap downloads.
 - **Dynamic Launcher Icons:** Custom app icons including OLED Pitch Black, Abstract, and Classic.
-- **Reel History & Local Snapshots:** Save and revisit content stored completely offline in Room DB.
+- **Reel History:** Re-visit the reels you watched & search through them.
 - **Follow Insights:** See follower and following changes for accounts you track.
 - **DM File Tools:** Send DOCX, JSON, CSV, PDF, PPTX, XLSX, audio/video, font, ebook, code, and other files; save documents and files from direct messages.
 
@@ -200,7 +200,7 @@ For contribution guidelines and development standards, see **[CONTRIBUTING.md](C
 ## Frequently Asked Questions
 
 **Will this get my Instagram account banned?**  
-No. FocusGram's web traffic is identical to accessing Instagram inside a standard Firefox or Chrome browser on Android. FocusGram does not use Instagram's private internal API, does not automate actions, and does not scrape content.
+No, Core Focusgram features won't get your account banned. FocusGram's web traffic is identical to accessing Instagram inside a standard Firefox or Chrome browser on Android. FocusGram does not use Instagram's private internal API, does not automate actions, and does not scrape content.
 
 **Can I use FocusGram alongside the official Instagram app?**  
 Yes! The default release uses package name `com.ujwal.focusgram` so it installs side-by-side with Instagram. If you wish to replace the official app completely so system links open in FocusGram automatically, build or download the Uncloned Edition (`com.instagram.android`).
@@ -226,7 +226,7 @@ For legal concerns, contact `notujwal@proton.me` before taking any other action.
 
 ## License & Support
 
-Copyright (c) 2025-2026 [Ujwal Chapagain](https://github.com/Ujwal223).  
+Copyright (c) 2026-2027 [Ujwal Chapagain](https://github.com/Ujwal223).  
 Licensed under the [GNU Affero General Public License v3.0 (AGPL-3.0)](LICENSE).
 
 If FocusGram has helped you regain control of your attention, support continuous open-source development:

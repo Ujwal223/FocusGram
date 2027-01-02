@@ -45,9 +45,9 @@ import org.mozilla.geckoview.GeckoView
 @Composable
 fun GeckoViewContainer(
     sessionManager: GeckoSessionManager,
+    modifier: Modifier = Modifier,
     grayscale: Boolean = false,
-    isVisible: Boolean = true,
-    modifier: Modifier = Modifier
+    isVisible: Boolean = true
 ) {
     val isLoading by sessionManager.isLoading.collectAsState()
     val progress by sessionManager.progress.collectAsState()

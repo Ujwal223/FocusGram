@@ -623,11 +623,7 @@ class DmNotificationService : Service() {
                         val intent = Intent(appContext, DmNotificationService::class.java).apply {
                             action = ACTION_APP_BACKGROUND
                         }
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                            ContextCompat.startForegroundService(appContext, intent)
-                        } else {
-                            appContext.startService(intent)
-                        }
+                        ContextCompat.startForegroundService(appContext, intent)
                     } catch (e: Exception) {
                         Log.w(TAG, "Failed delayed DmNotificationService start: ${e.message}")
                     }

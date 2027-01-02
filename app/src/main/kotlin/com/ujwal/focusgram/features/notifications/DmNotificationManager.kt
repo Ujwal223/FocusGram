@@ -1,5 +1,6 @@
 package com.ujwal.focusgram.feature.notifications
 
+import android.annotation.SuppressLint
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -73,35 +74,33 @@ class DmNotificationManager private constructor(private val context: Context) {
      * service and high-priority heads-up direct message alerts.
      */
     fun createNotificationChannels() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
 
-            // Channel for high-priority incoming message heads-up notifications
-            val messagesChannel = NotificationChannel(
-                CHANNEL_ID_MESSAGES,
-                "Direct Messages",
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description = "Alerts for incoming Instagram direct messages"
-                enableLights(true)
-                enableVibration(true)
-                setShowBadge(true)
-                lockscreenVisibility = NotificationCompat.VISIBILITY_PRIVATE
-            }
-            manager.createNotificationChannel(messagesChannel)
-
-            // Channel for low-priority persistent background service indicator
-            val serviceChannel = NotificationChannel(
-                CHANNEL_ID_SERVICE,
-                "Direct Message Sync",
-                NotificationManager.IMPORTANCE_LOW
-            ).apply {
-                description = "Background notification service for direct messages"
-                setShowBadge(false)
-                lockscreenVisibility = NotificationCompat.VISIBILITY_SECRET
-            }
-            manager.createNotificationChannel(serviceChannel)
+        // Channel for high-priority incoming message heads-up notifications
+        val messagesChannel = NotificationChannel(
+            CHANNEL_ID_MESSAGES,
+            "Direct Messages",
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = "Alerts for incoming Instagram direct messages"
+            enableLights(true)
+            enableVibration(true)
+            setShowBadge(true)
+            lockscreenVisibility = NotificationCompat.VISIBILITY_PRIVATE
         }
+        manager.createNotificationChannel(messagesChannel)
+
+        // Channel for low-priority persistent background service indicator
+        val serviceChannel = NotificationChannel(
+            CHANNEL_ID_SERVICE,
+            "Direct Message Sync",
+            NotificationManager.IMPORTANCE_LOW
+        ).apply {
+            description = "Background notification service for direct messages"
+            setShowBadge(false)
+            lockscreenVisibility = NotificationCompat.VISIBILITY_SECRET
+        }
+        manager.createNotificationChannel(serviceChannel)
     }
 
     /**
@@ -366,19 +365,11 @@ class DmNotificationManager private constructor(private val context: Context) {
         try {
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
             nm?.let { manager ->
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                    val activeNotifications = manager.activeNotifications
-                    for (notification in activeNotifications) {
-                        val id = notification.id
-                        if (id != NOTIFICATION_ID_SERVICE && id != NOTIFICATION_ID_GENERIC_BADGE) {
-                            manager.cancel(id)
-                        }
-                    }
-                } else {
-                    for (i in 1..200) {
-                        if (i != NOTIFICATION_ID_SERVICE && i != NOTIFICATION_ID_GENERIC_BADGE) {
-                            manager.cancel(i)
-                        }
+                val activeNotifications = manager.activeNotifications
+                for (notification in activeNotifications) {
+                    val id = notification.id
+                    if (id != NOTIFICATION_ID_SERVICE && id != NOTIFICATION_ID_GENERIC_BADGE) {
+                        manager.cancel(id)
                     }
                 }
             }
@@ -518,6 +509,8 @@ class DmNotificationManager private constructor(private val context: Context) {
         private const val NOTIFICATION_ID_SERVICE = 90211
         private const val DEDUPLICATION_WINDOW_MS = 60_000L
 
+        // Always initialized with context.applicationContext in getInstance(), so no Activity leak.
+        @SuppressLint("StaticFieldLeak")
         @Volatile
         private var instance: DmNotificationManager? = null
 

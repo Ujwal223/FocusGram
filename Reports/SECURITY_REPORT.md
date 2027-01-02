@@ -1,9 +1,9 @@
 # Security Assessment and Release Delta Review
 ## FocusGram Android Application
 
-#### **Document ID:** FG-SEC-2026-RELEASE-DELTA-302
+#### **Document ID:** FG-SEC-2026-RELEASE-DELTA-303
 #### **Package Identifier:** `com.ujwal.focusgram` (Standard & F-Droid Editions) / `com.instagram.android` (Uncloned Edition)
-#### **Target Version:** `3.1.1` (versionCode `302`)
+#### **Target Version:** `3.2.0` (versionCode `303`)
 #### **Target Commit:** `will replace once pushed`
 #### **Target Codebase:** Native Kotlin and Jetpack Compose host with Mozilla GeckoView Omni and embedded JavaScript WebExtensions
 #### **Target Engine Version:** Mozilla GeckoView Omni `162.0.20261204170453`
@@ -586,6 +586,15 @@ These observations are based on source inspection of commit `will replace once p
   3. `AdsterraAdScreen.kt` (`standard` flavor only; excluded from `fdroid`) adds lifecycle stay-duration verification (`MIN_AD_STAY_MS = 4_000L`, `UNCLICKED_TIMER_HALT_SECONDS = 15`, `resolveAdVisitReturn`) and an early-return warning dialog without relaxing `allowFileAccess = false`, `allowContentAccess = false`, or `DisposableEffect` teardown.
 * **Source basis:** `GeckoRuntimeManager.kt`, `OnboardingScreen.kt`, `SettingsScreen.kt`, `fastlane/metadata/android/en-US/full_description.txt`, and `app/src/standard/kotlin/.../AdsterraAdScreen.kt`.
 
+#### FG-REL-09 — Independent Reels Session Timer, fail-closed auth state, and API/Lint hardening
+* **Classification:** Local feature isolation, fail-closed authentication gating, and API-safety hardening.
+* **Observed behavior:**
+  1. `ReelsSessionPicker.kt`, `ReelsSessionExhaustedDialog.kt`, `FocusSettings.kt`, `SettingsRepository.kt`, and `FocusGramApp.kt` implement time- and reel-count-based Reels session limits using local Jetpack DataStore preferences and in-memory state, with zero external network requests or new permissions.
+  2. `GeckoSessionManager.kt` initializes `isAuthenticated` to `false` (fail-closed) and requires `isAuthenticated && !isAuthUrl(url)` before injecting scripts or broadcasting settings; `UserScriptManager.kt` expands `isAuthPage()` to cover `/direct` and `/direct/inbox` login prompts.
+  3. `ReelMessageDelegate.kt` returns `GeckoBundle` instead of `JSONObject` for reel-counter responses, and `fetch_interceptor.js` tightens ad `__typename` matching and returns the original unmodified `Response` when no items were filtered.
+  4. `HapticHelper.kt` guards `VibrationEffect.EFFECT_TICK`, `EFFECT_CLICK`, and `EFFECT_HEAVY_CLICK` behind `Build.VERSION.SDK_INT >= Build.VERSION_CODES.R` (`InlinedApi`), redundant `minSdk < 26` checks (`ObsoleteSdkInt`) were removed, `DmNotificationManager.instance` is annotated `@SuppressLint("StaticFieldLeak")` (using `context.applicationContext`), and `AndroidManifest.xml` adds `tools:targetApi="tiramisu"` on `android:enableOnBackInvokedCallback`.
+* **Source basis:** `ReelsSessionPicker.kt`, `ReelsSessionExhaustedDialog.kt`, `GeckoSessionManager.kt`, `UserScriptManager.kt`, `ReelMessageDelegate.kt`, `fetch_interceptor.js`, `HapticHelper.kt`, `DmNotificationManager.kt`, and `AndroidManifest.xml`.
+
 ---
 
 ## 5. OWASP MASVS v2.0 Compliance Matrix
@@ -621,11 +630,10 @@ Executed for the current delta on January 2, 2027:
 ### 6.2 Android Lint
 Executed for the current delta on January 2, 2027:
 ```text
-./gradlew :app:lintFdroidDebug :app:lintStandardDebug :app:lintVitalFdroidRelease :app:lintVitalStandardRelease
+./gradlew :app:lintFdroidDebug :app:lintStandardDebug
 ```
-* **Release Vital Lint:** `lintVitalFdroidRelease` and `lintVitalStandardRelease` passed (`BUILD SUCCESSFUL`, 0 fatal errors).
-* **Full Debug Lint (`lintFdroidDebug`):** 0 errors, 132 warnings (`app/build/reports/lint-results-fdroidDebug.xml`).
-* **Full Debug Lint (`lintStandardDebug`):** 0 errors, 137 warnings (`app/build/reports/lint-results-standardDebug.xml`).
+* **Full Debug Lint (`lintFdroidDebug`):** `BUILD SUCCESSFUL`, 0 errors, 110 warnings (`app/build/reports/lint-results-fdroidDebug.html`).
+* **Full Debug Lint (`lintStandardDebug`):** `BUILD SUCCESSFUL`, 0 errors, 115 warnings (`app/build/reports/lint-results-standardDebug.html`).
 
 ### 6.3 Build and Artifact Verification
 * Release APKs were not rebuilt in the January 2, 2027 delta. In the prior December 28, 2026 build (`assembleFdroidRelease` / `assembleStandardRelease`), binary inspection of `app/build/outputs/apk/fdroid/release/FocusGram-fdroid-v3.1.1-arm64-v8a-release.apk` confirmed zero `MainActivityPolaroid` manifest entries, zero Adsterra strings in DEX, and zero Adsterra domains in compiled XML resources (`standard` release APK retained them as intended).

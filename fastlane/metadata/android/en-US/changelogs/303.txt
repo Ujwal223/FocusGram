@@ -1,0 +1,6 @@
+FocusGram 3.2.0:
+- Added independent Reels Session Timer with configurable time and reel-count limits
+- Fixed Reels getting stuck after watching a certain number of reels
+- Fixed flaky Reels counter tracking
+- Hardened unauthenticated page detection and fail-closed session auth state
+- Guarded Android 10+ haptic effect constants and cleaned up obsolete SDK checks

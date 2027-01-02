@@ -1,3 +1,24 @@
+## FocusGram 3.2.0
+
+### What's new
+
+- Added an independent **Reels Session Timer** with configurable time and reel-count limits, session picker, and exhaustion gate.
+- Added app screenshots and updated documentation.
+
+### Bug fixes & improvements
+
+- Fixed Reels getting stuck after watching a certain number of reels.
+- Fixed flaky Reels counter tracking and native messaging serialization (`GeckoBundle`).
+- Hardened unauthenticated page detection and fail-closed `isAuthenticated` state in `GeckoSessionManager`.
+- Added API-level guards for predefined haptic effects (`HapticHelper`), removed obsolete `minSdk < 26` checks, and resolved safe Android Lint warnings.
+
+### Uncloned Instagram Package Edition
+
+Download the uncloned edition (`com.instagram.android` package name) directly from our distribution channel:
+- **Download Uncloned Edition (`com.instagram.android`):** [https://focusgram.pages.dev/uncloned](https://focusgram.pages.dev/uncloned/) &nbsp; &nbsp; [Note: this webpage contains ads]
+
+---
+
 ## FocusGram 3.1.1
 
 ### Bug fixes

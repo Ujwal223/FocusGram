@@ -3727,10 +3727,27 @@
         });
     }
 
-    // Attach interaction listeners for Reels tracking (including capture-phase document scroll for inner scrollers)
-    window.addEventListener('scroll', checkAndTrackActiveReel, { passive: true });
+    // Attach interaction listeners for Reels tracking without querying the DOM on every scroll frame.
+    let lastReelScrollTrackMs = 0;
+    let reelScrollTrackTimer = null;
+    function onReelScrollTrack() {
+        const now = Date.now();
+        if (now - lastReelScrollTrackMs >= 100) {
+            lastReelScrollTrackMs = now;
+            checkAndTrackActiveReel();
+            return;
+        }
+        if (!reelScrollTrackTimer) {
+            reelScrollTrackTimer = setTimeout(() => {
+                reelScrollTrackTimer = null;
+                lastReelScrollTrackMs = Date.now();
+                checkAndTrackActiveReel();
+            }, 100);
+        }
+    }
+    window.addEventListener('scroll', onReelScrollTrack, { passive: true });
     window.addEventListener('scrollend', checkAndTrackActiveReel, { passive: true });
-    document.addEventListener('scroll', checkAndTrackActiveReel, { capture: true, passive: true });
+    document.addEventListener('scroll', onReelScrollTrack, { capture: true, passive: true });
     document.addEventListener('scrollend', checkAndTrackActiveReel, { capture: true, passive: true });
     document.addEventListener('play', checkAndTrackActiveReel, true);
     document.addEventListener('playing', checkAndTrackActiveReel, true);
@@ -3855,7 +3872,44 @@
         }
     }
 
+    function setAttrIfChanged(el, attr, value) {
+        if (!el) return;
+        if (el.getAttribute(attr) !== value) {
+            el.setAttribute(attr, value);
+        }
+    }
+
+    // Pause heavy Reels style scans mid-swipe so touch-drag frames stay on the compositor.
+    let reelTouchActiveUntil = 0;
+    let reelGestureEndFrame = 0;
+    function isReelGestureActive() {
+        if (!reelTouchActiveUntil) return false;
+        const p = (window.location.pathname || '').toLowerCase();
+        if (!p.startsWith('/reels') && !p.startsWith('/reel')) return false;
+        return Date.now() < reelTouchActiveUntil;
+    }
+
+    document.addEventListener('touchstart', () => {
+        const p = (window.location.pathname || '').toLowerCase();
+        if (p.startsWith('/reels') || p.startsWith('/reel')) {
+            reelTouchActiveUntil = Date.now() + 1200;
+        }
+    }, { capture: true, passive: true });
+
+    ['touchend', 'touchcancel'].forEach(evt => {
+        document.addEventListener(evt, () => {
+            if (!reelTouchActiveUntil) return;
+            reelTouchActiveUntil = 0;
+            if (reelGestureEndFrame) cancelAnimationFrame(reelGestureEndFrame);
+            reelGestureEndFrame = requestAnimationFrame(() => {
+                reelGestureEndFrame = 0;
+                fixReels();
+            });
+        }, { capture: true, passive: true });
+    });
+
     function fixReels() {
+        if (isReelGestureActive()) return;
         const path = window.location.pathname.toLowerCase();
         if (!path.startsWith('/reels') && !path.startsWith('/reel')) return;
         const vh = window.innerHeight;
@@ -3964,11 +4018,10 @@
                 return;
             }
 
-            if (!card.hasAttribute('data-fg-reel-card')) {
-                card.setAttribute('data-fg-reel-card', '1');
-            }
+            setAttrIfChanged(card, 'data-fg-reel-card', '1');
+            setAttrIfChanged(card, 'data-fg-reel', '1');
             if (window.getComputedStyle(card).position === 'static') {
-                card.style.setProperty('position', 'relative', 'important');
+                setStyleIfChanged(card, 'position', 'relative', 'important');
             }
 
             // Check if this reel is an ad / sponsored
@@ -4029,103 +4082,111 @@
                 }
             }
 
-            card.setAttribute('data-fg-reel-card', '1');
-            card.setAttribute('data-fg-reel', '1');
+            setAttrIfChanged(card, 'data-fg-reel-card', '1');
+            setAttrIfChanged(card, 'data-fg-reel', '1');
 
-            // 2. Identify the bottom overlay containing user profile, caption, and audio banner
-            let overlay = null;
-            const audioLink = card.querySelector('a[href*="/audio/"]');
-            if (audioLink) {
-                let p = audioLink.parentElement;
-                while (p && p !== card && p !== document.body) {
-                    const hasAuthorOrCaption = p.querySelector('a[role="link"]:not([href*="/audio/"])') || 
-                                               p.querySelector('span[dir="auto"]');
-                    if (hasAuthorOrCaption) {
-                        overlay = p;
-                        let candidate = p;
-                        while (candidate && candidate.parentElement && candidate.parentElement !== card) {
-                            const cs = window.getComputedStyle(candidate);
-                            if (cs.position === 'absolute' || cs.position === 'fixed') {
-                                overlay = candidate;
-                                break;
-                            }
-                            if (candidate.parentElement.querySelector('video') || candidate.parentElement.querySelector('svg[aria-label="Like"]')) {
-                                overlay = candidate;
-                                break;
-                            }
-                            candidate = candidate.parentElement;
-                        }
-                        break;
-                    }
-                    p = p.parentElement;
-                }
-                if (!overlay) overlay = audioLink.closest('div[style*="bottom"]') || audioLink.parentElement;
-            }
-
+            // Fast-path cards whose overlay, action rail, and scrubber are already tagged to avoid forced layout walks.
+            let overlay = card.querySelector('[data-fg-reel-overlay="1"]');
             if (!overlay) {
-                const captions = card.querySelectorAll('span[dir="auto"], div[dir="auto"]');
-                for (let i = 0; i < captions.length; i++) {
-                    const c = captions[i];
-                    if (c.textContent && c.textContent.trim().length > 0) {
-                        let p = c.closest('div');
-                        while (p && p !== card && p !== document.body) {
-                            const cs = window.getComputedStyle(p);
-                            if (cs.position === 'absolute' || cs.position === 'fixed' || p.parentElement === card) {
-                                overlay = p;
-                                break;
+                const audioLink = card.querySelector('a[href*="/audio/"]');
+                if (audioLink) {
+                    let p = audioLink.parentElement;
+                    while (p && p !== card && p !== document.body) {
+                        const hasAuthorOrCaption = p.querySelector('a[role="link"]:not([href*="/audio/"])') ||
+                                                   p.querySelector('span[dir="auto"]');
+                        if (hasAuthorOrCaption) {
+                            overlay = p;
+                            let candidate = p;
+                            while (candidate && candidate.parentElement && candidate.parentElement !== card) {
+                                const cs = window.getComputedStyle(candidate);
+                                if (cs.position === 'absolute' || cs.position === 'fixed') {
+                                    overlay = candidate;
+                                    break;
+                                }
+                                if (candidate.parentElement.querySelector('video') || candidate.parentElement.querySelector('svg[aria-label="Like"]')) {
+                                    overlay = candidate;
+                                    break;
+                                }
+                                candidate = candidate.parentElement;
                             }
-                            p = p.parentElement;
+                            break;
                         }
-                        if (overlay) break;
+                        p = p.parentElement;
+                    }
+                    if (!overlay) overlay = audioLink.closest('div[style*="bottom"]') || audioLink.parentElement;
+                }
+
+                if (!overlay) {
+                    const captions = card.querySelectorAll('span[dir="auto"], div[dir="auto"]');
+                    for (let i = 0; i < captions.length; i++) {
+                        const c = captions[i];
+                        if (c.textContent && c.textContent.trim().length > 0) {
+                            let p = c.closest('div');
+                            while (p && p !== card && p !== document.body) {
+                                const cs = window.getComputedStyle(p);
+                                if (cs.position === 'absolute' || cs.position === 'fixed' || p.parentElement === card) {
+                                    overlay = p;
+                                    break;
+                                }
+                                p = p.parentElement;
+                            }
+                            if (overlay) break;
+                        }
                     }
                 }
             }
 
             if (overlay && overlay !== card) {
-                overlay.setAttribute('data-fg-reel-overlay', '1');
-                overlay.style.setProperty('bottom', 'var(--fg-reel-bottom-offset, 16px)', 'important');
-                overlay.style.removeProperty('padding-bottom');
-                overlay.style.setProperty('margin-bottom', '0px', 'important');
-                overlay.style.setProperty('z-index', '25', 'important');
-                overlay.style.setProperty('pointer-events', 'auto', 'important');
+                setAttrIfChanged(overlay, 'data-fg-reel-overlay', '1');
+                setStyleIfChanged(overlay, 'bottom', 'var(--fg-reel-bottom-offset, 16px)', 'important');
+                if (overlay.style.getPropertyValue('padding-bottom')) {
+                    overlay.style.removeProperty('padding-bottom');
+                }
+                setStyleIfChanged(overlay, 'margin-bottom', '0px', 'important');
+                setStyleIfChanged(overlay, 'z-index', '25', 'important');
+                setStyleIfChanged(overlay, 'pointer-events', 'auto', 'important');
             }
 
-            // 3. Identify right action buttons rail (Like, Comment, Share, More)
-            const likeIcon = card.querySelector('svg[aria-label="Like"], svg[aria-label="Unlike"], svg[aria-label="Liked"]');
-            if (likeIcon) {
-                let actionRail = likeIcon.closest('div[role="button"]') || likeIcon.parentElement;
-                while (actionRail && actionRail !== card && actionRail !== document.body) {
-                    const cs = window.getComputedStyle(actionRail);
-                    if (cs.position === 'absolute' || cs.position === 'fixed' || (actionRail.parentElement === card)) {
-                        break;
+            let actionRail = card.querySelector('[data-fg-reel-actions="1"]');
+            if (!actionRail) {
+                const likeIcon = card.querySelector('svg[aria-label="Like"], svg[aria-label="Unlike"], svg[aria-label="Liked"]');
+                if (likeIcon) {
+                    actionRail = likeIcon.closest('div[role="button"]') || likeIcon.parentElement;
+                    while (actionRail && actionRail !== card && actionRail !== document.body) {
+                        const cs = window.getComputedStyle(actionRail);
+                        if (cs.position === 'absolute' || cs.position === 'fixed' || (actionRail.parentElement === card)) {
+                            break;
+                        }
+                        if (actionRail.parentElement && (actionRail.parentElement.querySelector('a[href*="/audio/"]') || actionRail.parentElement.querySelector('video'))) {
+                            break;
+                        }
+                        actionRail = actionRail.parentElement;
                     }
-                    if (actionRail.parentElement && (actionRail.parentElement.querySelector('a[href*="/audio/"]') || actionRail.parentElement.querySelector('video'))) {
-                        break;
-                    }
-                    actionRail = actionRail.parentElement;
-                }
-                if (actionRail && actionRail !== card) {
-                    actionRail.setAttribute('data-fg-reel-actions', '1');
-                    actionRail.style.setProperty('bottom', 'var(--fg-reel-bottom-offset, 16px)', 'important');
-                    actionRail.style.setProperty('z-index', '25', 'important');
-                    actionRail.style.setProperty('pointer-events', 'auto', 'important');
                 }
             }
+            if (actionRail && actionRail !== card) {
+                setAttrIfChanged(actionRail, 'data-fg-reel-actions', '1');
+                setStyleIfChanged(actionRail, 'bottom', 'var(--fg-reel-bottom-offset, 16px)', 'important');
+                setStyleIfChanged(actionRail, 'z-index', '25', 'important');
+                setStyleIfChanged(actionRail, 'pointer-events', 'auto', 'important');
+            }
 
-            // 4. Identify progress bar / scrubber
-            const progress = card.querySelector('[role="progressbar"], div[style*="transform"][style*="scaleX"]');
-            if (progress) {
-                const scrubber = progress.closest('div[style*="bottom"]') || progress.parentElement;
-                if (scrubber && scrubber !== card) {
-                    scrubber.setAttribute('data-fg-reel-scrubber', '1');
-                    scrubber.style.setProperty('bottom', 'var(--fg-reel-scrubber-offset, 2px)', 'important');
-                    scrubber.style.setProperty('z-index', '26', 'important');
+            let scrubber = card.querySelector('[data-fg-reel-scrubber="1"]');
+            if (!scrubber) {
+                const progress = card.querySelector('[role="progressbar"], div[style*="transform"][style*="scaleX"]');
+                if (progress) {
+                    scrubber = progress.closest('div[style*="bottom"]') || progress.parentElement;
                 }
+            }
+            if (scrubber && scrubber !== card) {
+                setAttrIfChanged(scrubber, 'data-fg-reel-scrubber', '1');
+                setStyleIfChanged(scrubber, 'bottom', 'var(--fg-reel-scrubber-offset, 2px)', 'important');
+                setStyleIfChanged(scrubber, 'z-index', '26', 'important');
             }
         });
     }
 
-    // Attach to video playback, navigation events, time updates, and scrolling across document
+    // Attach to video playback, navigation events, and settled scrolling across document
     document.addEventListener('play', fixReels, true);
     document.addEventListener('playing', fixReels, true);
     document.addEventListener('loadeddata', fixReels, true);
@@ -4140,16 +4201,6 @@
         fixReelsScrollTimer = setTimeout(fixReels, 150);
     }, { passive: true, capture: true });
     window.addEventListener('scrollend', fixReels, { passive: true });
-
-    let reelTimeThrottle = null;
-    document.addEventListener('timeupdate', () => {
-        if (!reelTimeThrottle) {
-            reelTimeThrottle = setTimeout(() => {
-                reelTimeThrottle = null;
-                fixReels();
-            }, 250);
-        }
-    }, true);
 
     function isDirectInboxPath(path) {
         const p = (path || '').toLowerCase().replace(/\/+$/, '') || '/';
@@ -4375,16 +4426,39 @@
         checkStateAndNotify();
         transformLinkModalContentScript();
 
-        const observer = new MutationObserver(() => {
+        const runObserverSweep = () => {
             if (redirectSplashToLoginIfNeeded()) return;
             if (!document.getElementById(STYLE_ID)) {
                 updateGuardrailsCSS();
             }
             hideNav();
-            cleanStoriesTray();
-            cleanNotesTray();
+            const curPath = (window.location.pathname || '').toLowerCase();
+            if (!curPath.startsWith('/reels') && !curPath.startsWith('/reel')) {
+                cleanStoriesTray();
+                cleanNotesTray();
+            }
             checkStateAndNotify();
             transformLinkModalContentScript();
+        };
+
+        let lastObserverSweepMs = 0;
+        let observerSweepTimer = null;
+        const observer = new MutationObserver(() => {
+            if (isReelGestureActive()) return;
+            const now = Date.now();
+            if (now - lastObserverSweepMs >= 80) {
+                lastObserverSweepMs = now;
+                runObserverSweep();
+                return;
+            }
+            if (!observerSweepTimer) {
+                observerSweepTimer = setTimeout(() => {
+                    observerSweepTimer = null;
+                    if (isReelGestureActive()) return;
+                    lastObserverSweepMs = Date.now();
+                    runObserverSweep();
+                }, 80);
+            }
         });
 
         const root = document.body || document.documentElement;
@@ -6113,6 +6187,7 @@
 
     // 250ms periodic heartbeat guarantees zero missed state changes during React renders
     setInterval(() => {
+        if (isReelGestureActive()) return;
         checkStateAndNotify();
         hideNav();
         updateShareSheetState();

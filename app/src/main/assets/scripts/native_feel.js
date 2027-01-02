@@ -781,14 +781,20 @@
     }
 
     function setupKeyboardViewportFix() {
-        // Debounce resize events to nudge Instagram layout system on Android IME opening
+        // Debounce resize events to nudge Instagram layout system on Android IME opening without re-triggering ourselves.
         let resizeTimer = null;
+        let isDispatchingResizeNudge = false;
         function nudgeLayout() {
+            if (isDispatchingResizeNudge) return;
             clearTimeout(resizeTimer);
             resizeTimer = setTimeout(() => {
                 try {
+                    isDispatchingResizeNudge = true;
                     window.dispatchEvent(new Event('resize'));
-                } catch (_) {}
+                } catch (_) {
+                } finally {
+                    isDispatchingResizeNudge = false;
+                }
             }, 80);
         }
 

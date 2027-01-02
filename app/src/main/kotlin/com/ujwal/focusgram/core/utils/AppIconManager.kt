@@ -233,11 +233,7 @@ object AppIconManager {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
             }
 
-            val iconCompat = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                IconCompat.createWithAdaptiveBitmap(bitmap)
-            } else {
-                IconCompat.createWithBitmap(bitmap)
-            }
+            val iconCompat = IconCompat.createWithAdaptiveBitmap(bitmap)
 
             val shortcutId = "focusgram_icon_${System.currentTimeMillis()}"
             val shortcut = ShortcutInfoCompat.Builder(context, shortcutId)

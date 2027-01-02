@@ -589,12 +589,12 @@ class FeatureEnhancementsAndFixesTest {
 
         val gradleFile = getFile("build.gradle.kts").readText()
         assertTrue("App base version must advance without decreasing version code",
-            gradleFile.contains("versionCode = 302") &&
-                gradleFile.contains("versionName = \"3.1.1\""))
+            gradleFile.contains("versionCode = 303") &&
+                gradleFile.contains("versionName = \"3.2.0\""))
 
         val updateCheckerFile = getFile("src/main/kotlin/com/ujwal/focusgram/features/updates/UpdateCheckerService.kt").readText()
         assertTrue("Update checker fallback version must match app version",
-            updateCheckerFile.contains("\"3.1.1\""))
+            updateCheckerFile.contains("\"3.2.0\""))
     }
 
     @Test

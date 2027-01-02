@@ -42,8 +42,8 @@ android {
         applicationId = targetAppId
         minSdk = 26
         targetSdk = 35
-        versionCode = 302
-        versionName = "3.1.1"
+        versionCode = 303
+        versionName = "3.2.0"
 
         manifestPlaceholders["appLabel"] = targetAppName
 
@@ -190,7 +190,7 @@ android {
                 }?.identifier
                 val suffix = abiVersionCodes[abi]
                 if (suffix != null) {
-                    output.versionCode.set((defaultConfig.versionCode ?: 302) * 10 + suffix)
+                    output.versionCode.set((defaultConfig.versionCode ?: 303) * 10 + suffix)
                 }
             }
         }
